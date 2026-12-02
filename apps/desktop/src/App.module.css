@@ -1,52 +1,53 @@
 .shell {
-  display: grid;
-  grid-template-columns: 260px 1fr 320px;
-  grid-template-rows: 48px 1fr;
-  grid-template-areas:
-    'top top top'
-    'left center right';
+  display: flex;
+  flex-direction: column;
   height: 100vh;
 }
 
-.topbar {
-  grid-area: top;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.title {
-  font-weight: 700;
-  letter-spacing: 0.01em;
+.body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
 }
 
 .left {
-  grid-area: left;
+  min-height: 0;
   border-right: 1px solid var(--line);
 }
 
 .right {
-  grid-area: right;
+  min-height: 0;
   border-left: 1px solid var(--line);
 }
 
 .center {
-  grid-area: center;
+  min-width: 0;
+  min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
 }
 
 .empty {
-  max-width: 36rem;
+  margin: auto;
+  max-width: 32rem;
+  padding: 24px;
   text-align: center;
-  font-family: var(--font-prose);
-  font-size: 1.125rem;
+  color: var(--muted);
 }
 
-.muted {
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
+.focus .center {
+  padding-top: 4vh;
+}
+
+.exitFocus {
+  position: fixed;
+  right: 14px;
+  top: 10px;
+  opacity: 0.25;
+  transition: opacity 0.15s;
+}
+
+.exitFocus:hover,
+.exitFocus:focus-visible {
+  opacity: 1;
 }

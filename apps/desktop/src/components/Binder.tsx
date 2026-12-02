@@ -1,0 +1,452 @@
+import type { ChapterNode, Project, SceneStatus, VolumeNode } from '@pero/core';
+import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { formatNumber, t } from '../i18n';
+import { appStore, useApp } from '../store/app-store';
+import type { NodeKind } from '../store/store';
+import styles from './Binder.module.css';
+import { Modal } from './Modal';
+
+interface Ref {
+  kind: NodeKind;
+  id: string;
+}
+
+const keyOf = (r: Ref): string => `${r.kind}:${r.id}`;
+
+/** Сцены главы или тома — для подсчёта при удалении. */
+function scenesUnder(p: Project, r: Ref): number {
+  if (r.kind === 'scene') return 1;
+  let n = 0;
+  for (const v of p.meta.volumes) {
+    for (const c of v.chapters) {
+      if ((r.kind === 'volume' && v.id === r.id) || (r.kind === 'chapter' && c.id === r.id))
+        n += c.scenes.length;
+    }
+  }
+  return n;
+}
+
+function titleOf(p: Project, r: Ref): string {
+  if (r.kind === 'scene') return p.getScene(r.id)?.title ?? r.id;
+  if (r.kind === 'chapter') return p.findChapter(r.id)?.chapter.title ?? r.id;
+  return p.meta.volumes.find((v) => v.id === r.id)?.title ?? r.id;
+}
+
+/** Все главы по порядку — для перемещения через границы глав и томов. */
+function allChapters(p: Project): { volume: VolumeNode; chapter: ChapterNode }[] {
+  return p.meta.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({ volume, chapter })));
+}
+
+/** Дерево рукописи: тома → главы → сцены. */
+export function Binder() {
+  const project = useApp((s) => s.project)!;
+  useApp((s) => s.rev);
+  const sceneId = useApp((s) => s.sceneId);
+  const draftTitle = useApp((s) => s.draft?.title);
+  const draftStatus = useApp((s) => s.draft?.status);
+
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Ref>();
+  const [confirm, setConfirm] = useState<Ref>();
+  const [drag, setDrag] = useState<Ref>();
+  const [dropKey, setDropKey] = useState<string>();
+  const focusNext = useRef<string>();
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!focusNext.current) return;
+    const el = nav.current?.querySelector<HTMLElement>(`[data-node="${focusNext.current}"]`);
+    focusNext.current = undefined;
+    el?.focus();
+  });
+
+  const app = appStore.getState;
+  const toggle = (id: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const add = async (r: Ref | undefined) => {
+    if (!r) {
+      const id = await app().createVolume();
+      focusNext.current = keyOf({ kind: 'volume', id });
+      setEditing({ kind: 'volume', id });
+    } else if (r.kind === 'volume') {
+      setCollapsed((s) => new Set([...s].filter((x) => x !== r.id)));
+      const id = await app().createChapter(r.id);
+      setEditing({ kind: 'chapter', id });
+    } else if (r.kind === 'chapter') {
+      setCollapsed((s) => new Set([...s].filter((x) => x !== r.id)));
+      const id = await app().createScene(r.id);
+      setEditing({ kind: 'scene', id });
+    }
+  };
+
+  const commitRename = async (r: Ref, value: string) => {
+    setEditing(undefined);
+    focusNext.current = keyOf(r);
+    await app().rename(r.kind, r.id, value);
+  };
+
+  const doDelete = async () => {
+    const r = confirm;
+    setConfirm(undefined);
+    if (r) await app().remove(r.kind, r.id);
+  };
+
+  /** Alt+↑/↓: сцена или глава на одну позицию, через границы глав и томов. */
+  const shift = async (r: Ref, dir: -1 | 1) => {
+    // Фокус возвращаем на ту же строку: она перерисуется уже в другом месте дерева.
+    focusNext.current = keyOf(r);
+    const chapters = allChapters(project);
+    if (r.kind === 'scene') {
+      const ci = chapters.findIndex((c) => c.chapter.scenes.includes(r.id));
+      if (ci < 0) return;
+      const list = chapters[ci]!.chapter.scenes;
+      const i = list.indexOf(r.id);
+      if (i + dir >= 0 && i + dir < list.length)
+        await app().moveScene(r.id, chapters[ci]!.chapter.id, i + dir);
+      else {
+        const target = chapters[ci + dir];
+        if (!target) return;
+        await app().moveScene(r.id, target.chapter.id, dir < 0 ? undefined : 0);
+      }
+    } else if (r.kind === 'chapter') {
+      const vi = project.meta.volumes.findIndex((v) => v.chapters.some((c) => c.id === r.id));
+      const vol = project.meta.volumes[vi]!;
+      const i = vol.chapters.findIndex((c) => c.id === r.id);
+      if (i + dir >= 0 && i + dir < vol.chapters.length) await app().moveChapter(r.id, vol.id, i + dir);
+      else {
+        const target = project.meta.volumes[vi + dir];
+        if (!target) return;
+        await app().moveChapter(r.id, target.id, dir < 0 ? undefined : 0);
+      }
+    }
+  };
+
+  const onRowKey = (e: KeyboardEvent, r: Ref) => {
+    if (editing) return;
+    if (e.key === 'F2') {
+      e.preventDefault();
+      setEditing(r);
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      setConfirm(r);
+    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      void shift(r, e.key === 'ArrowUp' ? -1 : 1);
+    } else if (!e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      // Перемещение фокуса по видимым строкам.
+      e.preventDefault();
+      const rows = [...(nav.current?.querySelectorAll<HTMLElement>('[data-node]') ?? [])];
+      const i = rows.indexOf(e.currentTarget as HTMLElement);
+      rows[i + (e.key === 'ArrowUp' ? -1 : 1)]?.focus();
+    }
+  };
+
+  // ---------- Перетаскивание ----------
+
+  const dragProps = (r: Ref) => ({
+    draggable: r.kind !== 'volume' && !editing,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', keyOf(r));
+      setDrag(r);
+    },
+    onDragEnd: () => {
+      setDrag(undefined);
+      setDropKey(undefined);
+    },
+  });
+
+  const accepts = (target: Ref): boolean => {
+    if (!drag || keyOf(drag) === keyOf(target)) return false;
+    if (drag.kind === 'scene') return target.kind === 'scene' || target.kind === 'chapter';
+    if (drag.kind === 'chapter') return target.kind === 'chapter' || target.kind === 'volume';
+    return false;
+  };
+
+  const dropProps = (target: Ref, chapterOfScene?: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!accepts(target)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDropKey(keyOf(target));
+    },
+    onDragLeave: () => setDropKey((k) => (k === keyOf(target) ? undefined : k)),
+    onDrop: async (e: DragEvent) => {
+      e.preventDefault();
+      const d = drag;
+      setDrag(undefined);
+      setDropKey(undefined);
+      if (!d || !accepts(target)) return;
+      if (d.kind === 'scene') {
+        if (target.kind === 'chapter') await app().moveScene(d.id, target.id);
+        else if (chapterOfScene) {
+          const list = project.findChapter(chapterOfScene)!.chapter.scenes.filter((x) => x !== d.id);
+          await app().moveScene(d.id, chapterOfScene, list.indexOf(target.id));
+        }
+      } else if (d.kind === 'chapter') {
+        if (target.kind === 'volume') await app().moveChapter(d.id, target.id);
+        else {
+          const loc = project.findChapter(target.id)!;
+          const list = loc.volume.chapters.filter((c) => c.id !== d.id);
+          await app().moveChapter(
+            d.id,
+            loc.volume.id,
+            list.findIndex((c) => c.id === target.id),
+          );
+        }
+      }
+    },
+  });
+
+  // ---------- Отрисовка ----------
+
+  const nameField = (r: Ref, value: string) => (
+    <input
+      className={styles.rename}
+      defaultValue={value}
+      autoFocus
+      aria-label={t('binder.rename')}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => void commitRename(r, e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          focusNext.current = keyOf(r);
+          setEditing(undefined);
+        }
+      }}
+    />
+  );
+
+  const actions = (r: Ref, addLabel?: string) => (
+    <span className={styles.actions}>
+      {addLabel && (
+        <button className="icon-btn" title={addLabel} aria-label={addLabel} onClick={() => void add(r)}>
+          +
+        </button>
+      )}
+      <button
+        className="icon-btn"
+        title={t('binder.rename')}
+        aria-label={t('binder.rename')}
+        onClick={() => setEditing(r)}
+      >
+        ✎
+      </button>
+      <button
+        className="icon-btn"
+        title={t('binder.delete')}
+        aria-label={t('binder.delete')}
+        onClick={() => setConfirm(r)}
+      >
+        🗑
+      </button>
+    </span>
+  );
+
+  const isEditing = (r: Ref) => editing && keyOf(editing) === keyOf(r);
+
+  const sceneRow = (id: string, chapterId?: string) => {
+    const s = project.getScene(id);
+    if (!s) return null;
+    const r: Ref = { kind: 'scene', id };
+    const current = id === sceneId;
+    const title = current && draftTitle !== undefined ? draftTitle : s.title;
+    const status: SceneStatus = current && draftStatus ? draftStatus : s.status;
+    return (
+      <li key={id} role="none">
+        <div
+          className={`${styles.row} ${styles.scene} ${current ? styles.current : ''} ${
+            dropKey === keyOf(r) ? styles.dropBefore : ''
+          } ${drag && keyOf(drag) === keyOf(r) ? styles.dragging : ''}`}
+          {...dragProps(r)}
+          {...dropProps(r, chapterId)}
+        >
+          {isEditing(r) ? (
+            nameField(r, title)
+          ) : (
+            <button
+              className={styles.label}
+              data-node={keyOf(r)}
+              aria-current={current ? 'true' : undefined}
+              onClick={() => void app().selectScene(id)}
+              onDoubleClick={() => setEditing(r)}
+              onKeyDown={(e) => onRowKey(e, r)}
+              title={t('binder.moveHint')}
+            >
+              <span
+                className={`${styles.status} ${styles[`st_${status}`]}`}
+                aria-label={t(`status.${status}`)}
+                role="img"
+              />
+              <span className={styles.name}>{title || t('common.none')}</span>
+              <span className={styles.words}>{formatNumber(project.wordCount(id))}</span>
+            </button>
+          )}
+          {!isEditing(r) && actions(r)}
+        </div>
+      </li>
+    );
+  };
+
+  const chapterWords = (c: ChapterNode) => c.scenes.reduce((sum, id) => sum + project.wordCount(id), 0);
+  const unplaced = project.unplacedScenes();
+
+  return (
+    <nav ref={nav} className={styles.binder} aria-label={t('binder.label')}>
+      <div className={styles.head}>
+        <span className={styles.headTitle}>{t('binder.label')}</span>
+        <button
+          className="icon-btn"
+          onClick={() => void add(undefined)}
+          title={t('binder.addVolume')}
+          aria-label={t('binder.addVolume')}
+        >
+          +
+        </button>
+      </div>
+
+      {project.meta.volumes.length === 0 && (
+        <div className={styles.empty}>
+          <p>{t('binder.empty')}</p>
+          <button
+            className="btn btn-primary"
+            onClick={async () => {
+              const vol = await app().createVolume();
+              const ch = await app().createChapter(vol);
+              await app().createScene(ch);
+            }}
+          >
+            {t('binder.emptyAction')}
+          </button>
+        </div>
+      )}
+
+      <ul className={styles.tree}>
+        {project.meta.volumes.map((v) => {
+          const r: Ref = { kind: 'volume', id: v.id };
+          const open = !collapsed.has(v.id);
+          return (
+            <li key={v.id} role="none">
+              <div
+                className={`${styles.row} ${styles.volume} ${dropKey === keyOf(r) ? styles.dropInto : ''}`}
+                {...dropProps(r)}
+              >
+                <button
+                  className={styles.twisty}
+                  onClick={() => toggle(v.id)}
+                  aria-expanded={open}
+                  aria-label={open ? t('binder.collapse') : t('binder.expand')}
+                >
+                  {open ? '▾' : '▸'}
+                </button>
+                {isEditing(r) ? (
+                  nameField(r, v.title)
+                ) : (
+                  <button
+                    className={styles.label}
+                    data-node={keyOf(r)}
+                    onDoubleClick={() => setEditing(r)}
+                    onClick={() => toggle(v.id)}
+                    onKeyDown={(e) => onRowKey(e, r)}
+                  >
+                    <span className={styles.name}>{v.title}</span>
+                  </button>
+                )}
+                {!isEditing(r) && actions(r, t('binder.addChapter'))}
+              </div>
+              {open && (
+                <ul className={styles.group}>
+                  {v.chapters.map((c) => {
+                    const cr: Ref = { kind: 'chapter', id: c.id };
+                    const copen = !collapsed.has(c.id);
+                    return (
+                      <li key={c.id} role="none">
+                        <div
+                          className={`${styles.row} ${styles.chapter} ${
+                            dropKey === keyOf(cr)
+                              ? drag?.kind === 'scene'
+                                ? styles.dropInto
+                                : styles.dropBefore
+                              : ''
+                          } ${drag && keyOf(drag) === keyOf(cr) ? styles.dragging : ''}`}
+                          {...dragProps(cr)}
+                          {...dropProps(cr)}
+                        >
+                          <button
+                            className={styles.twisty}
+                            onClick={() => toggle(c.id)}
+                            aria-expanded={copen}
+                            aria-label={copen ? t('binder.collapse') : t('binder.expand')}
+                          >
+                            {copen ? '▾' : '▸'}
+                          </button>
+                          {isEditing(cr) ? (
+                            nameField(cr, c.title)
+                          ) : (
+                            <button
+                              className={styles.label}
+                              data-node={keyOf(cr)}
+                              onDoubleClick={() => setEditing(cr)}
+                              onClick={() => toggle(c.id)}
+                              onKeyDown={(e) => onRowKey(e, cr)}
+                              title={t('binder.moveHint')}
+                            >
+                              <span className={styles.name}>{c.title}</span>
+                              <span className={styles.words}>{formatNumber(chapterWords(c))}</span>
+                            </button>
+                          )}
+                          {!isEditing(cr) && actions(cr, t('binder.addScene'))}
+                        </div>
+                        {copen && (
+                          <ul className={styles.group}>{c.scenes.map((id) => sceneRow(id, c.id))}</ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {unplaced.length > 0 && (
+        <section className={styles.unplaced}>
+          <h3>{t('binder.unplaced')}</h3>
+          <ul className={styles.tree}>{unplaced.map((id) => sceneRow(id))}</ul>
+        </section>
+      )}
+
+      {confirm && (
+        <Modal
+          title={t('delete.title')}
+          onClose={() => setConfirm(undefined)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setConfirm(undefined)} data-autofocus>
+                {t('common.cancel')}
+              </button>
+              <button className="btn btn-danger" onClick={() => void doDelete()}>
+                {t('delete.confirm')}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {t(`delete.${confirm.kind}`, {
+              title: titleOf(project, confirm),
+              count: scenesUnder(project, confirm),
+            })}
+          </p>
+        </Modal>
+      )}
+    </nav>
+  );
+}

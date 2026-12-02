@@ -49,6 +49,11 @@ export type SnapshotMode = 'auto' | 'always' | 'never';
 export interface SaveSceneOptions {
   snapshot?: SnapshotMode;
   now?: Date;
+  /**
+   * Не перезаписывать файл, если его изменили снаружи с момента последнего чтения или записи:
+   * вместо записи бросается `SceneConflictError` с содержимым диска.
+   */
+  checkConflict?: boolean;
 }
 
 export interface SaveResult {
@@ -63,6 +68,20 @@ export interface ProjectOptions {
 }
 
 export class ProjectError extends Error {}
+
+/** Файл сцены изменён снаружи, а в памяти есть своя версия. */
+export class SceneConflictError extends ProjectError {
+  constructor(
+    readonly sceneId: string,
+    /** Содержимое файла на диске (frontmatter + текст). */
+    readonly diskRaw: string,
+  ) {
+    super(`Сцена ${sceneId} изменена на диске`);
+  }
+}
+
+/** Корзина: сюда приложение переносит файлы удалённых сцен. */
+export const TRASH_DIR = '.pero/trash';
 
 type Kind = keyof typeof DIRS;
 
@@ -303,6 +322,84 @@ export class Project {
     await this.saveMeta();
   }
 
+  /** Переносит главу в том `volumeId` на позицию `position` (по умолчанию — в конец). */
+  async moveChapter(chapterId: string, volumeId: string, position?: number): Promise<void> {
+    const loc = this.findChapter(chapterId);
+    if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
+    const target = this.meta.volumes.find((v) => v.id === volumeId);
+    if (!target) throw new ProjectError(`Том ${volumeId} не найден`);
+    loc.volume.chapters = loc.volume.chapters.filter((c) => c.id !== chapterId);
+    insertAt(target.chapters, loc.chapter, position);
+    await this.saveMeta();
+  }
+
+  /** Переносит том на позицию `position`. */
+  async moveVolume(volumeId: string, position: number): Promise<void> {
+    const vol = this.meta.volumes.find((v) => v.id === volumeId);
+    if (!vol) throw new ProjectError(`Том ${volumeId} не найден`);
+    this.meta.volumes = this.meta.volumes.filter((v) => v.id !== volumeId);
+    insertAt(this.meta.volumes, vol, position);
+    await this.saveMeta();
+  }
+
+  async renameVolume(volumeId: string, title: string): Promise<void> {
+    const vol = this.meta.volumes.find((v) => v.id === volumeId);
+    if (!vol) throw new ProjectError(`Том ${volumeId} не найден`);
+    vol.title = title;
+    await this.saveMeta();
+  }
+
+  async renameChapter(chapterId: string, title: string): Promise<void> {
+    const loc = this.findChapter(chapterId);
+    if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
+    loc.chapter.title = title;
+    await this.saveMeta();
+  }
+
+  /**
+   * Удаляет сцену: убирает её из структуры, а файл переносит в `.pero/trash/scenes/`.
+   * История версий остаётся в `.pero/history/`, так что сцену можно вернуть вручную.
+   */
+  async deleteScene(sceneId: string): Promise<void> {
+    for (const vol of this.meta.volumes) {
+      for (const ch of vol.chapters) ch.scenes = ch.scenes.filter((id) => id !== sceneId);
+    }
+    await this.trashScene(sceneId);
+    await this.saveMeta();
+  }
+
+  /** Удаляет главу вместе со сценами (файлы сцен — в корзину). */
+  async deleteChapter(chapterId: string): Promise<void> {
+    const loc = this.findChapter(chapterId);
+    if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
+    for (const id of loc.chapter.scenes) await this.trashScene(id);
+    loc.volume.chapters = loc.volume.chapters.filter((c) => c.id !== chapterId);
+    await this.saveMeta();
+  }
+
+  /** Удаляет том вместе с главами и сценами (файлы сцен — в корзину). */
+  async deleteVolume(volumeId: string): Promise<void> {
+    const vol = this.meta.volumes.find((v) => v.id === volumeId);
+    if (!vol) throw new ProjectError(`Том ${volumeId} не найден`);
+    for (const ch of vol.chapters) for (const id of ch.scenes) await this.trashScene(id);
+    this.meta.volumes = this.meta.volumes.filter((v) => v.id !== volumeId);
+    await this.saveMeta();
+  }
+
+  private async trashScene(sceneId: string): Promise<void> {
+    const path = scenePath(sceneId);
+    await this.serial(path, async () => {
+      if (await this.fs.exists(path)) {
+        await writeAtomic(this.fs, `${TRASH_DIR}/${path}`, await this.fs.readText(path));
+        await this.fs.remove(path);
+      }
+      this.scenes.delete(sceneId);
+      this.words.delete(sceneId);
+      this.files.delete(path);
+    });
+    this.issues = this.issues.filter((i) => i.id !== sceneId);
+  }
+
   // ---------- Сцены ----------
 
   getScene(id: string): Scene | undefined {
@@ -330,11 +427,16 @@ export class Project {
       const prev = this.files.get(path);
       const next = serializeMd(sceneToMeta(scene, prev?.meta), scene.text, prev);
       const onDisk = (await this.fs.exists(path)) ? await this.fs.readText(path) : undefined;
+      if (opts.checkConflict && onDisk !== undefined && prev && onDisk !== prev.raw && onDisk !== next) {
+        throw new SceneConflictError(scene.id, onDisk);
+      }
 
       const result: SaveResult = { written: false };
       if (onDisk !== next) {
         const mode = opts.snapshot ?? 'auto';
-        if (onDisk !== undefined && mode !== 'never' && bodyOf(onDisk) !== scene.text) {
+        // Пустой прежний текст (только что созданная сцена) хранить незачем.
+        const prevBody = onDisk === undefined ? '' : bodyOf(onDisk);
+        if (onDisk !== undefined && mode !== 'never' && prevBody !== scene.text && prevBody.trim() !== '') {
           const snapOpts: SnapshotOptions = {
             minIntervalMs: mode === 'always' ? 0 : this.snapshotIntervalMs,
           };
@@ -399,6 +501,20 @@ export class Project {
     const opts: SaveSceneOptions = { snapshot: 'always' };
     if (now) opts.now = now;
     return this.saveScene({ ...scene, text }, opts);
+  }
+
+  /**
+   * Сохраняет текущую версию сцены с диска как снапшот прямо сейчас (кнопка «Сохранить версию»).
+   * Возвращает имя или `undefined`, если такая версия уже последняя в истории.
+   */
+  async snapshotNow(sceneId: string, now?: Date): Promise<string | undefined> {
+    const path = scenePath(sceneId);
+    return this.serial(path, async () => {
+      if (!(await this.fs.exists(path))) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+      const opts: SnapshotOptions = { minIntervalMs: 0 };
+      if (now) opts.now = now;
+      return createSnapshot(this.fs, sceneId, await this.fs.readText(path), opts);
+    });
   }
 
   // ---------- Персонажи, мир, заметки ----------

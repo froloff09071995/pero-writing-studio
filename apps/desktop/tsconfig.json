@@ -8,7 +8,10 @@
     "noEmit": true,
     "declaration": false,
     "types": ["vite/client", "node"],
-    "paths": { "@pero/core": ["../../packages/core/src/index.ts"] }
+    "paths": {
+      "@pero/core": ["../../packages/core/src/index.ts"],
+      "@pero/core/node": ["../../packages/core/src/node.ts"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

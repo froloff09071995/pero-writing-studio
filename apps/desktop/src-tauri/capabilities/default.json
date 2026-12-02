@@ -1,7 +1,24 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Права главного окна",
+  "description": "Права главного окна. Проект — любая папка, выбранная пользователем, поэтому доступ к файлам не ограничен одной папкой (см. docs/decisions.md, этап 4).",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-title",
+    "core:window:allow-destroy",
+    "dialog:allow-open",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:allow-rename",
+    "fs:allow-remove",
+    "fs:allow-exists",
+    "fs:allow-read-dir",
+    "fs:allow-mkdir",
+    "fs:allow-copy-file",
+    {
+      "identifier": "fs:scope",
+      "allow": [{ "path": "**" }, { "path": "$RESOURCE/**" }]
+    }
+  ]
 }

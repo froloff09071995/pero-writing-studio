@@ -25,6 +25,12 @@ pnpm на этой машине запускается через corepack: `cor
 - Аналитика — `packages/core/src/analysis`: всё строится из `buildContext(project)` (сцены по порядку + упоминания), дальше `characterUsage`, `plotGrid`, `timeline`, `continuityReport`, `search`, `overview`. Приложение и MCP используют одни и те же функции.
 - Правила письма — `packages/core/src/rules`: одно правило — один файл в `rules/ru/` (id, название, объяснение, важность, `check`), список `RU_RULES`, запуск `checkText(text, resolveRuleSettings(settings.rules))`, метрики `sceneMetrics`, автоисправление `fixTypography`. Токенизация и стеммер — `src/text`. Каждое правило: ≥3 теста на срабатывание и ≥2 на отсутствие (`test/rules.test.ts`), и каждое срабатывает на примере (`test/rules-example.test.ts`).
 - `apps/desktop` — Tauri 2 + React 18 + Vite + Zustand, CSS-модули. Core подключается из исходников через alias.
+- Приложение (`apps/desktop/src`):
+  - `store/store.ts` — состояние на Zustand (`createAppStore(deps)`): открытие проекта, черновик сцены, автосохранение (1 с), конфликты с диском, структура, версии. Тестируется на `NodeFsAdapter` (`store.test.ts`); в приложении — `TauriFsAdapter` (`platform/tauri-fs.ts`).
+  - `editor/` — CodeMirror 6, подсветка правил (`rule-marks.ts`), проверка в Web Worker (`rules.worker.ts`, задержка 500 мс), `bridge.ts` — выделение и замена текста из инспектора.
+  - `components/` — Welcome, Topbar, Binder (дерево), Inspector (вкладки Сцена, Правила, Версии, Claude), DiffView, Modal, ConflictDialog.
+  - `i18n/` — строки интерфейса, только через `t('ключ')`.
+  - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 
 ## Правила

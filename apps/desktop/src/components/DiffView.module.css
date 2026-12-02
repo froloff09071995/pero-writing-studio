@@ -1,0 +1,26 @@
+.diff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-prose);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.add {
+  background: var(--add-soft);
+  color: var(--add);
+  text-decoration: none;
+  border-bottom: 1px solid var(--add);
+}
+
+.del {
+  background: var(--del-soft);
+  color: var(--del);
+  text-decoration: line-through;
+}

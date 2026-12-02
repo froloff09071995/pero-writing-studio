@@ -4,12 +4,18 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const host = process.env.TAURI_DEV_HOST;
+const core = (file: string): string =>
+  fileURLToPath(new URL(`../../packages/core/src/${file}`, import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
     // Приложение собирает core из исходников: не нужна отдельная сборка при разработке.
-    alias: { '@pero/core': fileURLToPath(new URL('../../packages/core/src/index.ts', import.meta.url)) },
+    alias: [
+      { find: /^@pero\/core$/, replacement: core('index.ts') },
+      // Только для тестов приложения: в самом приложении файлы читаются через Tauri.
+      { find: /^@pero\/core\/node$/, replacement: core('node.ts') },
+    ],
   },
   clearScreen: false,
   server: {
@@ -24,6 +30,7 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },
+  worker: { format: 'es' },
   test: {
     name: 'desktop',
     include: ['src/**/*.test.{ts,tsx}'],
