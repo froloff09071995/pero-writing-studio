@@ -50,12 +50,29 @@ async function call<T = any>(client: Client, name: string, args: Record<string, 
   return JSON.parse(r.content[0]!.text) as T;
 }
 
+describe('MCP: check_rules', () => {
+  it('проверяет сцену и произвольный текст с настройками проекта', async () => {
+    const client = await connect({ projects: [EXAMPLE] });
+    const r = await call(client, 'check_rules', { sceneId: 's3' });
+    expect(r.metrics.words).toBeGreaterThan(100);
+    expect(r.issues.map((i: { ruleId: string }) => i.ruleId)).toContain('long_paragraph');
+    for (const i of r.issues) expect(i.fragment.length).toBeGreaterThan(0);
+    const t = await call(client, 'check_rules', { text: 'Вдруг было очень холодно.', rules: ['suddenly'] });
+    expect(t.issues).toEqual([
+      expect.objectContaining({ ruleId: 'suddenly', fragment: 'Вдруг', from: 0, to: 5 }),
+    ]);
+    await expect(call(client, 'check_rules', {})).rejects.toThrow('sceneId');
+    await expect(call(client, 'check_rules', { sceneId: 'nope' })).rejects.toThrow('не найдена');
+  });
+});
+
 describe('MCP: инструменты чтения', () => {
   it('регистрирует все инструменты чтения с пометкой readOnly', async () => {
     const client = await connect({ projects: [EXAMPLE] });
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'check_rules',
         'get_character',
         'get_character_usage',
         'get_continuity_report',

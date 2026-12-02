@@ -5,6 +5,10 @@ import {
   SCENE_STATUSES,
   WORLD_TYPES,
   characterUsage,
+  checkText,
+  getRule,
+  resolveRuleSettings,
+  sceneMetrics,
   continuityReport,
   overview,
   plotGrid,
@@ -245,6 +249,45 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
     async (h, a) => {
       const all = continuityReport(await h.ctx());
       return json(a.kinds ? all.filter((w) => a.kinds!.includes(w.kind)) : all);
+    },
+  );
+
+  tool(
+    'check_rules',
+    'Проверка текста правилами письма (канцелярит, фильтр-глаголы, повторы, длинные предложения, ' +
+      'типографика и др.) с настройками проекта, плюс метрики: слова, предложения, средняя длина, ' +
+      'доля диалога, индекс читаемости. Передайте sceneId или text.',
+    {
+      sceneId: z.string().optional().describe('ID сцены'),
+      text: z.string().optional().describe('Произвольный текст вместо сцены'),
+      rules: z.array(z.string()).optional().describe('Только эти правила (id)'),
+    },
+    async (h, a) => {
+      if (!a.sceneId === (a.text === undefined)) return fail('Укажите ровно одно из: sceneId или text');
+      const p = await h.get();
+      let text = a.text ?? '';
+      if (a.sceneId) {
+        const s = p.getScene(a.sceneId);
+        if (!s) return fail(`Сцена ${a.sceneId} не найдена`);
+        text = s.text;
+      }
+      const settings = resolveRuleSettings(p.meta.settings.rules);
+      const issues = checkText(text, settings).filter((i) => !a.rules || a.rules.includes(i.ruleId));
+      return json({
+        sceneId: a.sceneId,
+        metrics: sceneMetrics(text),
+        count: issues.length,
+        issues: issues.map((i) => ({
+          ruleId: i.ruleId,
+          title: getRule(i.ruleId)?.title,
+          severity: i.severity,
+          from: i.from,
+          to: i.to,
+          fragment: text.slice(i.from, i.to),
+          message: i.message,
+          suggestion: i.suggestion,
+        })),
+      });
     },
   );
 }
