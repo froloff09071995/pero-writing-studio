@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "title": "Маяк на Северном мысу",
+  "wordTarget": 90000,
+  "structureTemplate": "three_act",
+  "volumes": [
+    {
+      "id": "v1",
+      "title": "Том 1. Сигнал",
+      "chapters": [
+        {
+          "id": "c1",
+          "title": "Глава 1. Сигнал",
+          "scenes": [
+            "s1",
+            "s2"
+          ]
+        },
+        {
+          "id": "c2",
+          "title": "Глава 2. Журнал",
+          "scenes": [
+            "s3",
+            "s4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v2",
+      "title": "Том 2. Сулой",
+      "chapters": [
+        {
+          "id": "c3",
+          "title": "Глава 3. Август",
+          "scenes": [
+            "s5",
+            "s6"
+          ]
+        },
+        {
+          "id": "c4",
+          "title": "Глава 4. Свет",
+          "scenes": [
+            "s7",
+            "s8"
+          ]
+        }
+      ]
+    }
+  ],
+  "arcs": [
+    {
+      "id": "a1",
+      "name": "Поиск Глеба",
+      "color": "#2f4bd8"
+    },
+    {
+      "id": "a2",
+      "name": "Тайна маяка",
+      "color": "#b8452f"
+    },
+    {
+      "id": "a3",
+      "name": "Вера и Ильдар",
+      "color": "#2e7d4f"
+    }
+  ],
+  "settings": {
+    "language": "ru",
+    "rules": {
+      "longSentenceWords": 35
+    }
+  }
+}

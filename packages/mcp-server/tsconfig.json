@@ -3,7 +3,10 @@
   "compilerOptions": {
     "noEmit": true,
     "types": ["node"],
-    "paths": { "@pero/core": ["../core/src/index.ts"] }
+    "paths": {
+      "@pero/core": ["../core/src/index.ts"],
+      "@pero/core/node": ["../core/src/node.ts"]
+    }
   },
   "include": ["src", "test"]
 }

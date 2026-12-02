@@ -1,0 +1,143 @@
+/** Модель проекта «Перо». Источник истины — файлы на диске (SPEC, раздел 3). */
+
+export const SCENE_STATUSES = ['idea', 'outline', 'draft', 'revised', 'final'] as const;
+export type SceneStatus = (typeof SCENE_STATUSES)[number];
+
+export const CHARACTER_ROLES = ['protagonist', 'antagonist', 'main', 'secondary', 'episodic'] as const;
+export type CharacterRole = (typeof CHARACTER_ROLES)[number];
+
+export const WORLD_TYPES = ['place', 'item', 'organization', 'term', 'event'] as const;
+export type WorldType = (typeof WORLD_TYPES)[number];
+
+/** Поля, которых нет в модели, но которые были в файле: сохраняются при записи как есть. */
+export type Extra = Record<string, unknown>;
+
+export interface ChapterNode {
+  id: string;
+  title: string;
+  scenes: string[];
+  [key: string]: unknown;
+}
+
+export interface VolumeNode {
+  id: string;
+  title: string;
+  chapters: ChapterNode[];
+  [key: string]: unknown;
+}
+
+export interface Arc {
+  id: string;
+  name: string;
+  color?: string;
+  [key: string]: unknown;
+}
+
+export interface ProjectSettings {
+  language: string;
+  rules?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** Содержимое project.json. Индексная сигнатура хранит неизвестные поля. */
+export interface ProjectMeta {
+  version: number;
+  title: string;
+  wordTarget?: number;
+  structureTemplate?: string;
+  volumes: VolumeNode[];
+  arcs: Arc[];
+  settings: ProjectSettings;
+  [key: string]: unknown;
+}
+
+export interface Scene {
+  id: string;
+  title: string;
+  status: SceneStatus;
+  pov?: string;
+  characters: string[];
+  place?: string;
+  arcs: string[];
+  storyDate?: string;
+  beat?: string;
+  goal?: string;
+  conflict?: string;
+  outcome?: string;
+  synopsis?: string;
+  /** Плановый объём в словах (для ленты рукописи, пока сцена пуста). */
+  plannedWords?: number;
+  extra: Extra;
+  text: string;
+}
+
+export interface Relationship {
+  with: string;
+  type: string;
+  description?: string;
+}
+
+export interface Character {
+  id: string;
+  name: string;
+  /** Варианты имени и формы для поиска упоминаний. */
+  aliases: string[];
+  role?: CharacterRole;
+  age?: number;
+  born?: string;
+  died?: string;
+  appearance?: string;
+  speech?: string;
+  want?: string;
+  need?: string;
+  flaw?: string;
+  lie?: string;
+  fear?: string;
+  arcStart?: string;
+  arcEnd?: string;
+  sensory?: string;
+  secrets?: string;
+  relationships: Relationship[];
+  extra: Extra;
+  /** Свободные заметки — тело файла. */
+  notes: string;
+}
+
+export interface WorldEntry {
+  id: string;
+  name: string;
+  type: WorldType;
+  aliases: string[];
+  description?: string;
+  characters: string[];
+  extra: Extra;
+  notes: string;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  extra: Extra;
+  text: string;
+}
+
+/** Положение сцены в структуре. */
+export interface ScenePosition {
+  volumeId: string;
+  chapterId: string;
+  /** Индекс внутри главы. */
+  index: number;
+  /** Сквозной номер в порядке повествования, с 0. */
+  order: number;
+}
+
+export type ProjectIssueKind =
+  'missing_scene_file' | 'unplaced_scene' | 'duplicate_in_structure' | 'id_mismatch' | 'parse_error';
+
+/** Проблемы, найденные при открытии проекта. Проект при этом открывается. */
+export interface ProjectIssue {
+  kind: ProjectIssueKind;
+  path?: string;
+  id?: string;
+  message: string;
+}

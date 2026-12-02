@@ -1,0 +1,555 @@
+import { countWords } from '../analysis/words.js';
+import {
+  characterFromMd,
+  characterToMeta,
+  noteFromMd,
+  noteToMeta,
+  sceneFromMd,
+  sceneToMeta,
+  worldFromMd,
+  worldToMeta,
+} from '../model/codec.js';
+import { isValidId, newId } from '../model/ids.js';
+import type {
+  ChapterNode,
+  Character,
+  Note,
+  ProjectIssue,
+  ProjectMeta,
+  Scene,
+  ScenePosition,
+  VolumeNode,
+  WorldEntry,
+} from '../model/types.js';
+import { deepEqual } from '../util/equal.js';
+import { writeAtomic } from './atomic.js';
+import { type MdFile, parseMd, serializeMd } from './frontmatter.js';
+import type { FsAdapter } from './fs.js';
+import {
+  type SnapshotInfo,
+  type SnapshotOptions,
+  createSnapshot,
+  listSnapshots,
+  readSnapshot,
+} from './snapshots.js';
+
+export const PROJECT_FILE = 'project.json';
+export const DIRS = { scenes: 'scenes', characters: 'characters', world: 'world', notes: 'notes' } as const;
+
+/** Снапшоты из приложения — не чаще раза в 5 минут (SPEC, раздел 3). */
+export const DEFAULT_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * - `auto` — снапшот при изменении текста, не чаще `snapshotIntervalMs` (приложение);
+ * - `always` — снапшот при каждом изменении текста (MCP, восстановление версии);
+ * - `never` — без снапшота (например, правка только метаданных).
+ */
+export type SnapshotMode = 'auto' | 'always' | 'never';
+
+export interface SaveSceneOptions {
+  snapshot?: SnapshotMode;
+  now?: Date;
+}
+
+export interface SaveResult {
+  /** Файл действительно перезаписан (содержимое изменилось). */
+  written: boolean;
+  /** Имя созданного снапшота, если он был сделан. */
+  snapshot?: string;
+}
+
+export interface ProjectOptions {
+  snapshotIntervalMs?: number;
+}
+
+export class ProjectError extends Error {}
+
+type Kind = keyof typeof DIRS;
+
+/**
+ * Открытый проект: всё содержимое в памяти, запись — через FsAdapter.
+ * Порядок сцен хранится только в project.json (meta.volumes).
+ */
+export class Project {
+  readonly fs: FsAdapter;
+  meta: ProjectMeta;
+  readonly scenes = new Map<string, Scene>();
+  readonly characters = new Map<string, Character>();
+  readonly world = new Map<string, WorldEntry>();
+  readonly notes = new Map<string, Note>();
+  issues: ProjectIssue[] = [];
+
+  private readonly snapshotIntervalMs: number;
+  /** Последнее известное содержимое каждого файла (то, что мы прочитали или записали). */
+  private readonly files = new Map<string, MdFile>();
+  private projectRaw: string | undefined;
+  private readonly words = new Map<string, number>();
+  private readonly queues = new Map<string, Promise<unknown>>();
+
+  private constructor(fs: FsAdapter, meta: ProjectMeta, opts: ProjectOptions) {
+    this.fs = fs;
+    this.meta = meta;
+    this.snapshotIntervalMs = opts.snapshotIntervalMs ?? DEFAULT_SNAPSHOT_INTERVAL_MS;
+  }
+
+  // ---------- Открытие и создание ----------
+
+  static async open(fs: FsAdapter, opts: ProjectOptions = {}): Promise<Project> {
+    if (!(await fs.exists(PROJECT_FILE))) {
+      throw new ProjectError('В папке нет project.json — это не проект «Перо»');
+    }
+    const raw = await fs.readText(PROJECT_FILE);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      throw new ProjectError(`project.json повреждён: ${(e as Error).message}`);
+    }
+    const project = new Project(fs, normalizeMeta(parsed), opts);
+    project.projectRaw = raw;
+    await project.loadAll();
+    project.validateStructure();
+    return project;
+  }
+
+  /** Создаёт пустой проект в пустой папке. */
+  static async create(fs: FsAdapter, title: string, opts: ProjectOptions = {}): Promise<Project> {
+    if (await fs.exists(PROJECT_FILE)) throw new ProjectError('В папке уже есть проект');
+    const meta = normalizeMeta({ version: 1, title });
+    const project = new Project(fs, meta, opts);
+    for (const dir of Object.values(DIRS)) await fs.mkdir(dir);
+    await project.saveMeta();
+    return project;
+  }
+
+  private async loadAll(): Promise<void> {
+    await Promise.all([
+      // ID всегда берётся из имени файла, даже если внутри написано другое.
+      this.loadDir('scenes', (meta, body, id) => this.putScene({ ...sceneFromMd(meta, body, id), id })),
+      this.loadDir('characters', (meta, body, id) =>
+        this.characters.set(id, { ...characterFromMd(meta, body, id), id }),
+      ),
+      this.loadDir('world', (meta, body, id) => this.world.set(id, { ...worldFromMd(meta, body, id), id })),
+      this.loadDir('notes', (meta, body, id) => this.notes.set(id, { ...noteFromMd(meta, body, id), id })),
+    ]);
+  }
+
+  private async loadDir(
+    kind: Kind,
+    put: (meta: Record<string, unknown>, body: string, id: string) => void,
+  ): Promise<void> {
+    const dir = DIRS[kind];
+    const names = (await this.fs.listFiles(dir)).filter((n) => n.endsWith('.md')).sort();
+    await Promise.all(
+      names.map(async (name) => {
+        const id = name.slice(0, -3);
+        const path = `${dir}/${name}`;
+        if (!isValidId(id)) {
+          this.issues.push({ kind: 'parse_error', path, message: `Недопустимое имя файла: ${name}` });
+          return;
+        }
+        try {
+          const md = parseMd(await this.fs.readText(path));
+          if (md.meta.id !== undefined && md.meta.id !== id) {
+            this.issues.push({
+              kind: 'id_mismatch',
+              path,
+              id,
+              message: `id в файле (${String(md.meta.id)}) не совпадает с именем файла; используется ${id}`,
+            });
+          }
+          this.files.set(path, md);
+          put(md.meta, md.body, id);
+        } catch (e) {
+          this.issues.push({ kind: 'parse_error', path, id, message: (e as Error).message });
+        }
+      }),
+    );
+  }
+
+  private validateStructure(): void {
+    const seen = new Set<string>();
+    for (const vol of this.meta.volumes) {
+      for (const ch of vol.chapters) {
+        for (const id of ch.scenes) {
+          if (seen.has(id)) {
+            this.issues.push({
+              kind: 'duplicate_in_structure',
+              id,
+              message: `Сцена ${id} встречается в структуре больше одного раза`,
+            });
+          }
+          seen.add(id);
+          if (!this.scenes.has(id) && !this.issues.some((i) => i.id === id && i.kind === 'parse_error')) {
+            this.issues.push({
+              kind: 'missing_scene_file',
+              id,
+              path: scenePath(id),
+              message: `В структуре есть сцена ${id}, но файла нет`,
+            });
+          }
+        }
+      }
+    }
+    for (const id of this.scenes.keys()) {
+      if (!seen.has(id)) {
+        this.issues.push({
+          kind: 'unplaced_scene',
+          id,
+          path: scenePath(id),
+          message: `Сцена ${id} не входит ни в одну главу`,
+        });
+      }
+    }
+  }
+
+  // ---------- Структура и порядок ----------
+
+  /** ID сцен в порядке повествования (только существующие, без повторов). */
+  sceneOrder(): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const vol of this.meta.volumes) {
+      for (const ch of vol.chapters) {
+        for (const id of ch.scenes) {
+          if (!seen.has(id) && this.scenes.has(id)) {
+            seen.add(id);
+            out.push(id);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Сцены, у которых есть файл, но нет места в структуре. */
+  unplacedScenes(): string[] {
+    const placed = new Set(this.meta.volumes.flatMap((v) => v.chapters.flatMap((c) => c.scenes)));
+    return [...this.scenes.keys()].filter((id) => !placed.has(id)).sort();
+  }
+
+  scenePosition(sceneId: string): ScenePosition | undefined {
+    let order = 0;
+    for (const vol of this.meta.volumes) {
+      for (const ch of vol.chapters) {
+        for (let index = 0; index < ch.scenes.length; index++) {
+          const id = ch.scenes[index]!;
+          if (!this.scenes.has(id)) continue;
+          if (id === sceneId) return { volumeId: vol.id, chapterId: ch.id, index, order };
+          order++;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  findChapter(chapterId: string): { volume: VolumeNode; chapter: ChapterNode } | undefined {
+    for (const volume of this.meta.volumes) {
+      const chapter = volume.chapters.find((c) => c.id === chapterId);
+      if (chapter) return { volume, chapter };
+    }
+    return undefined;
+  }
+
+  async createVolume(title: string, position?: number): Promise<VolumeNode> {
+    const vol: VolumeNode = { id: this.freshId('volume'), title, chapters: [] };
+    insertAt(this.meta.volumes, vol, position);
+    await this.saveMeta();
+    return vol;
+  }
+
+  async createChapter(volumeId: string, title: string, position?: number): Promise<ChapterNode> {
+    const vol = this.meta.volumes.find((v) => v.id === volumeId);
+    if (!vol) throw new ProjectError(`Том ${volumeId} не найден`);
+    const ch: ChapterNode = { id: this.freshId('chapter'), title, scenes: [] };
+    insertAt(vol.chapters, ch, position);
+    await this.saveMeta();
+    return ch;
+  }
+
+  async createScene(
+    chapterId: string,
+    init: Partial<Omit<Scene, 'id'>> & { title: string },
+    position?: number,
+  ): Promise<Scene> {
+    const loc = this.findChapter(chapterId);
+    if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
+    const scene: Scene = {
+      status: 'idea',
+      characters: [],
+      arcs: [],
+      extra: {},
+      text: '',
+      ...init,
+      id: this.freshId('scene'),
+    };
+    // Сначала файл, потом ссылка в структуре: так в project.json не появится «висячий» ID.
+    await this.saveScene(scene, { snapshot: 'never' });
+    insertAt(loc.chapter.scenes, scene.id, position);
+    await this.saveMeta();
+    return scene;
+  }
+
+  /** Переносит сцену в главу `chapterId` на позицию `position` (по умолчанию — в конец). */
+  async moveScene(sceneId: string, chapterId: string, position?: number): Promise<void> {
+    if (!this.scenes.has(sceneId)) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+    const target = this.findChapter(chapterId);
+    if (!target) throw new ProjectError(`Глава ${chapterId} не найдена`);
+    for (const vol of this.meta.volumes) {
+      for (const ch of vol.chapters) ch.scenes = ch.scenes.filter((id) => id !== sceneId);
+    }
+    insertAt(target.chapter.scenes, sceneId, position);
+    this.issues = this.issues.filter((i) => !(i.kind === 'unplaced_scene' && i.id === sceneId));
+    await this.saveMeta();
+  }
+
+  // ---------- Сцены ----------
+
+  getScene(id: string): Scene | undefined {
+    return this.scenes.get(id);
+  }
+
+  wordCount(sceneId: string): number {
+    return this.words.get(sceneId) ?? 0;
+  }
+
+  totalWords(): number {
+    let sum = 0;
+    for (const id of this.sceneOrder()) sum += this.wordCount(id);
+    return sum;
+  }
+
+  /**
+   * Записывает сцену. Перед записью, меняющей текст, сохраняет снапшот прежней версии файла.
+   * Неизвестные поля frontmatter, комментарии и порядок ключей сохраняются.
+   */
+  async saveScene(scene: Scene, opts: SaveSceneOptions = {}): Promise<SaveResult> {
+    if (!isValidId(scene.id)) throw new ProjectError(`Недопустимый ID сцены: ${scene.id}`);
+    const path = scenePath(scene.id);
+    return this.serial(path, async () => {
+      const prev = this.files.get(path);
+      const next = serializeMd(sceneToMeta(scene, prev?.meta), scene.text, prev);
+      const onDisk = (await this.fs.exists(path)) ? await this.fs.readText(path) : undefined;
+
+      const result: SaveResult = { written: false };
+      if (onDisk !== next) {
+        const mode = opts.snapshot ?? 'auto';
+        if (onDisk !== undefined && mode !== 'never' && bodyOf(onDisk) !== scene.text) {
+          const snapOpts: SnapshotOptions = {
+            minIntervalMs: mode === 'always' ? 0 : this.snapshotIntervalMs,
+          };
+          if (opts.now) snapOpts.now = opts.now;
+          const name = await createSnapshot(this.fs, scene.id, onDisk, snapOpts);
+          if (name) result.snapshot = name;
+        }
+        await writeAtomic(this.fs, path, next);
+        result.written = true;
+      }
+      this.files.set(path, parseMd(next));
+      this.putScene(structuredClone(scene));
+      return result;
+    });
+  }
+
+  /** Перечитывает сцену с диска (например, после внешнего изменения файла). */
+  async reloadScene(id: string): Promise<Scene | undefined> {
+    const path = scenePath(id);
+    if (!(await this.fs.exists(path))) {
+      this.scenes.delete(id);
+      this.words.delete(id);
+      this.files.delete(path);
+      return undefined;
+    }
+    const md = parseMd(await this.fs.readText(path));
+    this.files.set(path, md);
+    const scene = sceneFromMd(md.meta, md.body, id);
+    scene.id = id;
+    this.putScene(scene);
+    return scene;
+  }
+
+  /** Содержимое файла сцены, каким его последний раз видел проект (для сравнения с диском). */
+  lastKnownRaw(path: string): string | undefined {
+    return path === PROJECT_FILE ? this.projectRaw : this.files.get(path)?.raw;
+  }
+
+  // ---------- Снапшоты ----------
+
+  listSnapshots(sceneId: string): Promise<SnapshotInfo[]> {
+    return listSnapshots(this.fs, sceneId);
+  }
+
+  readSnapshot(sceneId: string, name: string): Promise<string> {
+    return readSnapshot(this.fs, sceneId, name);
+  }
+
+  /** Текст сцены из снапшота (без frontmatter). */
+  async readSnapshotText(sceneId: string, name: string): Promise<string> {
+    return bodyOf(await this.readSnapshot(sceneId, name));
+  }
+
+  /**
+   * Восстанавливает текст сцены из снапшота. Метаданные остаются текущими.
+   * Текущая версия перед этим тоже сохраняется снапшотом, так что восстановление обратимо.
+   */
+  async restoreSnapshot(sceneId: string, name: string, now?: Date): Promise<SaveResult> {
+    const scene = this.scenes.get(sceneId);
+    if (!scene) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+    const text = await this.readSnapshotText(sceneId, name);
+    const opts: SaveSceneOptions = { snapshot: 'always' };
+    if (now) opts.now = now;
+    return this.saveScene({ ...scene, text }, opts);
+  }
+
+  // ---------- Персонажи, мир, заметки ----------
+
+  async saveCharacter(c: Character): Promise<SaveResult> {
+    return this.saveSimple(
+      'characters',
+      c.id,
+      (prev) => serializeMd(characterToMeta(c, prev?.meta), c.notes, prev),
+      () => this.characters.set(c.id, structuredClone(c)),
+    );
+  }
+
+  async saveWorldEntry(w: WorldEntry): Promise<SaveResult> {
+    return this.saveSimple(
+      'world',
+      w.id,
+      (prev) => serializeMd(worldToMeta(w, prev?.meta), w.notes, prev),
+      () => this.world.set(w.id, structuredClone(w)),
+    );
+  }
+
+  async saveNote(n: Note): Promise<SaveResult> {
+    return this.saveSimple(
+      'notes',
+      n.id,
+      (prev) => serializeMd(noteToMeta(n, prev?.meta), n.text, prev),
+      () => this.notes.set(n.id, structuredClone(n)),
+    );
+  }
+
+  newCharacter(name: string): Character {
+    return { id: this.freshId('character'), name, aliases: [], relationships: [], extra: {}, notes: '' };
+  }
+
+  newWorldEntry(name: string, type: WorldEntry['type']): WorldEntry {
+    return { id: this.freshId('world'), name, type, aliases: [], characters: [], extra: {}, notes: '' };
+  }
+
+  // ---------- project.json ----------
+
+  /** Записывает project.json, если он изменился. Неизвестные поля сохраняются. */
+  async saveMeta(): Promise<SaveResult> {
+    return this.serial(PROJECT_FILE, async () => {
+      if (this.projectRaw !== undefined && deepEqual(JSON.parse(this.projectRaw), this.meta)) {
+        return { written: false };
+      }
+      const next = `${JSON.stringify(this.meta, null, 2)}\n`;
+      await writeAtomic(this.fs, PROJECT_FILE, next);
+      this.projectRaw = next;
+      return { written: true };
+    });
+  }
+
+  // ---------- Внутреннее ----------
+
+  private putScene(scene: Scene): void {
+    this.scenes.set(scene.id, scene);
+    this.words.set(scene.id, countWords(scene.text));
+  }
+
+  private async saveSimple(
+    kind: Exclude<Kind, 'scenes'>,
+    id: string,
+    build: (prev: MdFile | undefined) => string,
+    commit: () => void,
+  ): Promise<SaveResult> {
+    if (!isValidId(id)) throw new ProjectError(`Недопустимый ID: ${id}`);
+    const path = `${DIRS[kind]}/${id}.md`;
+    return this.serial(path, async () => {
+      const prev = this.files.get(path);
+      const next = build(prev);
+      const onDisk = (await this.fs.exists(path)) ? await this.fs.readText(path) : undefined;
+      const written = onDisk !== next;
+      if (written) await writeAtomic(this.fs, path, next);
+      this.files.set(path, parseMd(next));
+      commit();
+      return { written };
+    });
+  }
+
+  private freshId(kind: Parameters<typeof newId>[0]): string {
+    const taken = (id: string): boolean => {
+      switch (kind) {
+        case 'scene':
+          return this.scenes.has(id);
+        case 'character':
+          return this.characters.has(id);
+        case 'world':
+          return this.world.has(id);
+        case 'note':
+          return this.notes.has(id);
+        case 'volume':
+          return this.meta.volumes.some((v) => v.id === id);
+        case 'chapter':
+          return this.findChapter(id) !== undefined;
+        case 'arc':
+          return this.meta.arcs.some((a) => a.id === id);
+        default:
+          return false;
+      }
+    };
+    let id = newId(kind);
+    while (taken(id)) id = newId(kind);
+    return id;
+  }
+
+  /** Записи в один файл выполняются строго по очереди. */
+  private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.queues.get(key) ?? Promise.resolve();
+    const run = prev.then(fn, fn);
+    this.queues.set(
+      key,
+      run.catch(() => undefined),
+    );
+    return run;
+  }
+}
+
+export function scenePath(id: string): string {
+  return `${DIRS.scenes}/${id}.md`;
+}
+
+function bodyOf(content: string): string {
+  try {
+    return parseMd(content).body;
+  } catch {
+    return content;
+  }
+}
+
+function insertAt<T>(arr: T[], item: T, position?: number): void {
+  if (position === undefined || position >= arr.length) arr.push(item);
+  else arr.splice(Math.max(0, position), 0, item);
+}
+
+/** Приводит project.json к ожидаемой форме, не трогая неизвестные поля. */
+function normalizeMeta(raw: unknown): ProjectMeta {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new ProjectError('project.json должен содержать объект');
+  }
+  const m = raw as Record<string, unknown>;
+  const meta = m as ProjectMeta;
+  if (typeof m.version !== 'number') meta.version = 1;
+  if (typeof m.title !== 'string') meta.title = '';
+  if (!Array.isArray(m.volumes)) meta.volumes = [];
+  if (!Array.isArray(m.arcs)) meta.arcs = [];
+  if (typeof m.settings !== 'object' || m.settings === null) meta.settings = { language: 'ru' };
+  for (const vol of meta.volumes) {
+    if (!Array.isArray(vol.chapters)) vol.chapters = [];
+    for (const ch of vol.chapters) if (!Array.isArray(ch.scenes)) ch.scenes = [];
+  }
+  return meta;
+}

@@ -16,6 +16,9 @@ pnpm на этой машине запускается через corepack: `cor
 ## Устройство
 
 - `packages/core` — вся доменная логика, без UI и без прямого доступа к `fs`: только через `FsAdapter`. Импорты внутри пакета с расширением `.js` (NodeNext).
+  - `model/` — типы и кодеки frontmatter ↔ сущности; `io/` — `Project` (открытие, запись, структура), снапшоты, атомарная запись, frontmatter без потерь.
+  - `@pero/core/node` — `NodeFsAdapter` (только для Node: MCP и тесты).
+  - Тесты core работают на копии `examples/lighthouse` во временной папке; сам пример тесты не меняют.
 - `packages/mcp-server` — stdio-сервер на `@modelcontextprotocol/sdk`. stdout занят протоколом: логи только в stderr.
 - `apps/desktop` — Tauri 2 + React 18 + Vite + Zustand, CSS-модули. Core подключается из исходников через alias.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
