@@ -1,5 +1,7 @@
 import {
+  type Character,
   type FsAdapter,
+  type WorldEntry,
   Project,
   type RuleIssue,
   type Scene,
@@ -23,6 +25,10 @@ export const AUTOSAVE_DELAY_MS = 1000;
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 export type InspectorTab = 'scene' | 'rules' | 'versions' | 'claude';
 export type NodeKind = 'volume' | 'chapter' | 'scene';
+/** Виды центральной области (Ctrl+1…7). «Обзор» появится на этапе 7. */
+export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline'] as const;
+export type View = (typeof VIEWS)[number];
+export type ScenePatch = Partial<Omit<Scene, 'id' | 'text' | 'extra'>>;
 
 export interface Conflict {
   sceneId: string;
@@ -37,6 +43,10 @@ export interface UiState {
   focus: boolean;
   tab: InspectorTab;
   highlight: boolean;
+  view: View;
+  /** Выбранный персонаж и запись мира в своих видах. */
+  characterId?: string;
+  worldId?: string;
 }
 
 export interface AppState {
@@ -102,6 +112,20 @@ export interface AppActions {
   resolveComment(proposalId: string): Promise<void>;
   /** Файлы проекта изменились снаружи (пути относительно папки проекта). */
   syncFromDisk(paths: string[]): Promise<void>;
+
+  /** Переключить вид; несохранённый текст сцены дописывается, чтобы аналитика видела его. */
+  setView(view: View): Promise<void>;
+  /** Открыть сцену в рукописи (из доски, сетки, хронологии, профилей). */
+  openScene(id: string): Promise<void>;
+  /** Изменить метаданные любой сцены (для открытой — через черновик). */
+  patchScene(sceneId: string, patch: ScenePatch): Promise<void>;
+  toggleSceneArc(sceneId: string, arcId: string): Promise<void>;
+  createArc(name: string): Promise<string>;
+  updateArc(arcId: string, patch: { name?: string; color?: string }): Promise<void>;
+  createCharacter(name: string): Promise<string>;
+  saveCharacter(c: Character): Promise<void>;
+  createWorldEntry(name: string, type: WorldEntry['type']): Promise<string>;
+  saveWorldEntry(w: WorldEntry): Promise<void>;
 
   setIssues(text: string, issues: RuleIssue[], metrics: SceneMetrics): void;
   setUi(patch: Partial<UiState>): void;
@@ -219,6 +243,7 @@ export function createAppStore(deps: StoreDeps) {
         snapshots: [],
         proposals: [],
         rev: get().rev + 1,
+        ui: { ...get().ui, view: 'manuscript', characterId: undefined, worldId: undefined },
       });
       void get().loadProposals();
       return project;
@@ -231,7 +256,7 @@ export function createAppStore(deps: StoreDeps) {
       issues: [],
       snapshots: [],
       proposals: [],
-      ui: { tree: true, inspector: true, focus: false, tab: 'scene', highlight: true },
+      ui: { tree: true, inspector: true, focus: false, tab: 'scene', highlight: true, view: 'manuscript' },
 
       async openProject(root) {
         await get().closeProject();
@@ -518,6 +543,79 @@ export function createAppStore(deps: StoreDeps) {
         };
         syncing = syncing.then(run, run);
         return syncing;
+      },
+
+      async setView(view) {
+        await flush();
+        set((s) => ({ ui: { ...s.ui, view, focus: view === 'manuscript' ? s.ui.focus : false } }));
+      },
+
+      async openScene(id) {
+        if (get().sceneId !== id) await get().selectScene(id);
+        set((s) => ({ ui: { ...s.ui, view: 'manuscript' } }));
+      },
+
+      async patchScene(sceneId, patch) {
+        if (get().sceneId === sceneId) {
+          get().editMeta(patch);
+          await flush();
+          bump();
+          return;
+        }
+        await structural(async (p) => {
+          const sc = p.getScene(sceneId);
+          if (sc) await p.saveScene({ ...sc, ...patch }, { snapshot: 'never' });
+        });
+      },
+
+      async toggleSceneArc(sceneId, arcId) {
+        const p = get().project;
+        const sc = get().sceneId === sceneId ? get().draft : p?.getScene(sceneId);
+        if (!sc) return;
+        const arcs = sc.arcs.includes(arcId) ? sc.arcs.filter((a) => a !== arcId) : [...sc.arcs, arcId];
+        await get().patchScene(sceneId, { arcs });
+      },
+
+      async createArc(name) {
+        let id = '';
+        await structural(async (p) => {
+          id = (await p.createArc(name.trim() || t('default.arc', { n: p.meta.arcs.length + 1 }))).id;
+        });
+        return id;
+      },
+
+      async updateArc(arcId, patch) {
+        await structural((p) => p.updateArc(arcId, patch));
+      },
+
+      async createCharacter(name) {
+        let id = '';
+        await structural(async (p) => {
+          const c = p.newCharacter(name.trim() || t('default.character'));
+          await p.saveCharacter(c);
+          id = c.id;
+        });
+        if (id) get().setUi({ characterId: id });
+        return id;
+      },
+
+      async saveCharacter(c) {
+        await structural((p) => p.saveCharacter(c));
+      },
+
+      async createWorldEntry(name, type) {
+        let id = '';
+        await structural(async (p) => {
+          const w = p.newWorldEntry(name.trim() || t('default.world'), type);
+          await p.saveWorldEntry(w);
+          id = w.id;
+        });
+        if (id) get().setUi({ worldId: id });
+        return id;
+      },
+
+      async saveWorldEntry(w) {
+        await structural((p) => p.saveWorldEntry(w));
       },
 
       setIssues(text, issues, metrics) {

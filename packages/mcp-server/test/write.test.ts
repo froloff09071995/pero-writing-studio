@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Project, applyProposalEdits, listProposals, readMcpLog } from '@pero/core';
+import { Project, applyProposalEdits, buildContext, listProposals, plotGrid, readMcpLog } from '@pero/core';
 import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerOptions } from '../src/args.js';
@@ -213,5 +213,30 @@ describe('MCP: запись', () => {
     const { call } = await setup();
     await expect(call('update_scene_meta', { id: '../outside', patch: { title: 'x' } })).rejects.toThrow();
     await expect(call('upsert_character', { data: { id: '..', name: 'x' } })).rejects.toThrow();
+  });
+});
+
+describe('MCP: сетка совпадает с той, что рисует приложение', () => {
+  it('get_plot_grid = plotGrid(buildContext(project)) и после правок', async () => {
+    const { fs, call } = await setup();
+    await call('update_scene_meta', {
+      id: 's3',
+      patch: { arcs: ['a1', 'a3'], characters: ['ch_vera', 'ch_tamara'] },
+    });
+    const fromMcp = await call('get_plot_grid');
+    const g = plotGrid(buildContext(await Project.open(fs)));
+    const ids = g.columns.map((c) => c.sceneId);
+    const pick = <T>(cells: T[], pred: (c: T) => boolean) => ids.filter((_, i) => pred(cells[i]!));
+    expect(fromMcp.columns.map((c: { id: string }) => c.id)).toEqual(ids);
+    expect(fromMcp.arcs).toEqual(
+      g.arcs.map((a) => ({ id: a.id, name: a.name, scenes: pick(a.cells, Boolean) })),
+    );
+    for (const row of g.characters) {
+      const m = fromMcp.characters.find((c: { id: string }) => c.id === row.id);
+      for (const kind of ['pov', 'tagged', 'mentioned'] as const) {
+        expect(m[kind] ?? []).toEqual(pick(row.cells, (x) => x === kind));
+      }
+    }
+    expect(fromMcp.arcs.find((a: { id: string }) => a.id === 'a3').scenes).toContain('s3');
   });
 });

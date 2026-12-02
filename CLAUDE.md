@@ -23,7 +23,7 @@ pnpm на этой машине запускается через corepack: `cor
 - `packages/mcp-server` — stdio-сервер на `@modelcontextprotocol/sdk`. stdout занят протоколом: логи только в stderr.
   - `host.ts` — проекты в памяти с перечитыванием при изменении файлов; `tools-read.ts`, `tools-write.ts` (каждый вызов пишется в `.pero/mcp-log.jsonl`, удаления нет), `resources.ts`, `prompts.ts`; `server.ts` собирает всё вместе (тесты подключаются через InMemoryTransport).
 - Предложения Claude — `packages/core/src/io/proposals.ts`: правки и заметки в `.pero/proposals/<id>.json`, поиск фрагмента по контексту (`locateEdit`), `applyProposalEdits`, `decide`. Журнал MCP — `io/mcp-log.ts`. Внешние изменения файлов — `Project.reloadPath(path)`.
-- Аналитика — `packages/core/src/analysis`: всё строится из `buildContext(project)` (сцены по порядку + упоминания), дальше `characterUsage`, `plotGrid`, `timeline`, `continuityReport`, `search`, `overview`. Приложение и MCP используют одни и те же функции.
+- Аналитика — `packages/core/src/analysis`: всё строится из `buildContext(project)` (сцены по порядку + упоминания), дальше `characterUsage`, `worldUsage`, `plotGrid`, `board`, `timeline`, `relationshipGraph`, `glossary`, `continuityReport`, `search`, `overview`. Приложение и MCP используют одни и те же функции.
 - Правила письма — `packages/core/src/rules`: одно правило — один файл в `rules/ru/` (id, название, объяснение, важность, `check`), список `RU_RULES`, запуск `checkText(text, resolveRuleSettings(settings.rules))`, метрики `sceneMetrics`, автоисправление `fixTypography`. Токенизация и стеммер — `src/text`. Каждое правило: ≥3 теста на срабатывание и ≥2 на отсутствие (`test/rules.test.ts`), и каждое срабатывает на примере (`test/rules-example.test.ts`).
 - `apps/desktop` — Tauri 2 + React 18 + Vite + Zustand, CSS-модули. Core подключается из исходников через alias.
 - Приложение (`apps/desktop/src`):
@@ -31,6 +31,7 @@ pnpm на этой машине запускается через corepack: `cor
   - `editor/` — CodeMirror 6, подсветка правил (`rule-marks.ts`), проверка в Web Worker (`rules.worker.ts`, задержка 500 мс), `bridge.ts` — выделение и замена текста из инспектора.
   - `components/` — Welcome, Topbar, Binder (дерево со счётчиком предложений), Inspector (вкладки Сцена, Правила, Версии, Claude — `ClaudeTab.tsx`), DiffView, Modal, ConflictDialog.
   - Слежение за папкой: `watchProject` в `platform/native.ts` → `store.syncFromDisk(paths)` (подключено в `App.tsx`).
+  - `views/` — виды центральной области (Ctrl+1…6): `BoardView`, `GridView`, `CharactersView`, `WorldView`, `TimelineView`; `hooks.ts` — `useAnalysis()` (контекст по `rev`) и `useDraft()` (автосохранение форм). Вид хранится в `ui.view`, переход к сцене — `openScene(id)`.
   - `i18n/` — строки интерфейса, только через `t('ключ')`.
   - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.

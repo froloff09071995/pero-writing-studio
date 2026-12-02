@@ -11,6 +11,7 @@ import {
 } from '../model/codec.js';
 import { isValidId, newId } from '../model/ids.js';
 import type {
+  Arc,
   ChapterNode,
   Character,
   Note,
@@ -68,6 +69,18 @@ export interface ProjectOptions {
 }
 
 export class ProjectError extends Error {}
+
+/** Палитра арок: различимы в светлой и тёмной теме. */
+export const ARC_COLORS = [
+  '#2f4bd8',
+  '#c2410c',
+  '#15803d',
+  '#9333ea',
+  '#be123c',
+  '#0e7490',
+  '#a16207',
+  '#4d7c0f',
+];
 
 /** Что произошло с файлом при перечитывании. */
 export type ReloadResult = 'changed' | 'unchanged' | 'removed' | 'ignored';
@@ -356,6 +369,36 @@ export class Project {
     const loc = this.findChapter(chapterId);
     if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
     loc.chapter.title = title;
+    await this.saveMeta();
+  }
+
+  // ---------- Арки ----------
+
+  /** Новая арка. Цвет по умолчанию — следующий из палитры, чтобы строки сетки различались. */
+  async createArc(name: string, color?: string): Promise<Arc> {
+    const arc: Arc = {
+      id: this.freshId('arc'),
+      name,
+      color: color ?? ARC_COLORS[this.meta.arcs.length % ARC_COLORS.length]!,
+    };
+    this.meta.arcs.push(arc);
+    await this.saveMeta();
+    return arc;
+  }
+
+  async updateArc(arcId: string, patch: { name?: string; color?: string }): Promise<void> {
+    const arc = this.meta.arcs.find((a) => a.id === arcId);
+    if (!arc) throw new ProjectError(`Арка ${arcId} не найдена`);
+    if (patch.name !== undefined) arc.name = patch.name;
+    if (patch.color !== undefined) arc.color = patch.color;
+    await this.saveMeta();
+  }
+
+  async moveArc(arcId: string, position: number): Promise<void> {
+    const arc = this.meta.arcs.find((a) => a.id === arcId);
+    if (!arc) throw new ProjectError(`Арка ${arcId} не найдена`);
+    this.meta.arcs = this.meta.arcs.filter((a) => a.id !== arcId);
+    insertAt(this.meta.arcs, arc, position);
     await this.saveMeta();
   }
 

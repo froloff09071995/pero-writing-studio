@@ -42,8 +42,38 @@
   background: var(--accent);
 }
 
+.views {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.view {
+  padding: 5px 9px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.view:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.view[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
 .save {
   margin-left: auto;
+  white-space: nowrap;
   font-size: 0.8125rem;
   color: var(--muted);
 }

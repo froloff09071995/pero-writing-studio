@@ -5,6 +5,7 @@ import {
   SCENE_STATUSES,
   WORLD_TYPES,
   characterUsage,
+  worldUsage,
   checkText,
   getRule,
   resolveRuleSettings,
@@ -164,18 +165,16 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
     { type: z.enum(WORLD_TYPES).optional() },
     async (h, a) => {
       const ctx = await h.ctx();
-      const list = [...ctx.project.world.values()]
-        .filter((w) => !a.type || w.type === a.type)
-        .map((w) => {
-          let mentions = 0;
-          let scenes = 0;
-          for (const s of ctx.scenes) {
-            const n = (s.worldMentions.get(w.id) ?? 0) + (s.scene.place === w.id ? 1 : 0);
-            mentions += s.worldMentions.get(w.id) ?? 0;
-            if (n > 0) scenes++;
-          }
-          return { id: w.id, name: w.name, type: w.type, description: w.description, mentions, scenes };
-        });
+      const list = worldUsage(ctx)
+        .filter((u) => !a.type || u.type === a.type)
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          type: u.type,
+          description: ctx.project.world.get(u.id)!.description,
+          mentions: u.mentions,
+          scenes: u.scenes.length,
+        }));
       return json(list);
     },
   );
@@ -188,14 +187,7 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
       const ctx = await h.ctx();
       const w = ctx.project.world.get(a.id);
       if (!w) return fail(`Запись мира ${a.id} не найдена`);
-      const scenes = ctx.scenes
-        .filter((s) => s.scene.place === w.id || s.worldMentions.has(w.id))
-        .map((s) => ({
-          id: s.id,
-          title: s.scene.title,
-          place: s.scene.place === w.id || undefined,
-          mentions: s.worldMentions.get(w.id) ?? 0,
-        }));
+      const scenes = worldUsage(ctx, w.id)[0]!.scenes.map((s) => ({ ...s, place: s.place || undefined }));
       return json({ ...worldProfile(w), scenes });
     },
   );

@@ -290,3 +290,84 @@ describe('предложения Claude и внешние изменения', (
     expect(s().project!.getScene(created.id)!.title).toBe('От Claude');
   });
 });
+
+describe('виды, арки, персонажи и мир', () => {
+  it('переход к другому виду дописывает черновик, openScene возвращает в рукопись', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    s().editText('Несохранённое.');
+    await s().setView('grid');
+    expect(s().ui.view).toBe('grid');
+    expect(s().save).toBe('saved');
+    expect(s().project!.getScene('s1')!.text).toBe('Несохранённое.');
+    await s().openScene('s3');
+    expect(s().ui.view).toBe('manuscript');
+    expect(s().sceneId).toBe('s3');
+  });
+
+  it('клик по ячейке сетки меняет арки сцены — открытой и любой другой', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const had = s().project!.getScene('s2')!.arcs.includes('a3');
+    await s().toggleSceneArc('s2', 'a3');
+    expect(s().project!.getScene('s2')!.arcs.includes('a3')).toBe(!had);
+    expect(await read(dir, 'scenes/s2.md')).toContain('arcs:');
+    // Открытая сцена меняется через черновик и сразу сохраняется.
+    const cur = s().draft!.arcs.includes('a2');
+    await s().toggleSceneArc('s1', 'a2');
+    expect(s().draft!.arcs.includes('a2')).toBe(!cur);
+    expect(s().project!.getScene('s1')!.arcs.includes('a2')).toBe(!cur);
+    expect(s().save).toBe('saved');
+    const again = await Project.open(new NodeFsAdapter(dir));
+    expect(again.getScene('s1')!.arcs.includes('a2')).toBe(!cur);
+  });
+
+  it('новая арка с цветом, переименование', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const id = await s().createArc('');
+    const arc = s().project!.meta.arcs.find((a) => a.id === id)!;
+    expect(arc.name).toBe('Арка 4');
+    expect(arc.color).toMatch(/^#/);
+    await s().updateArc(id, { name: 'Линия Тамары' });
+    expect(JSON.parse(await read(dir, 'project.json')).arcs.at(-1).name).toBe('Линия Тамары');
+  });
+
+  it('персонаж и запись мира: создание и сохранение', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const cid = await s().createCharacter('Пётр');
+    expect(s().ui.characterId).toBe(cid);
+    const c = s().project!.characters.get(cid)!;
+    await s().saveCharacter({
+      ...c,
+      role: 'secondary',
+      aliases: ['Пётр', 'Петра'],
+      relationships: [{ with: 'ch_vera', type: 'сосед' }],
+    });
+    const raw = await read(dir, `characters/${cid}.md`);
+    expect(raw).toContain('role: secondary');
+    expect(raw).toContain('with: ch_vera');
+
+    const wid = await s().createWorldEntry('Лодка «Чайка»', 'item');
+    expect(s().ui.worldId).toBe(wid);
+    const w = s().project!.world.get(wid)!;
+    await s().saveWorldEntry({ ...w, description: 'Старая лодка Глеба', characters: ['ch_gleb'] });
+    const again = await Project.open(new NodeFsAdapter(dir));
+    expect(again.world.get(wid)).toMatchObject({
+      type: 'item',
+      description: 'Старая лодка Глеба',
+      characters: ['ch_gleb'],
+    });
+  });
+
+  it('новый проект открывается в рукописи, выбор персонажа сбрасывается', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    s().setUi({ characterId: 'ch_vera' });
+    await s().setView('characters');
+    await s().openProject(dir);
+    expect(s().ui.view).toBe('manuscript');
+    expect(s().ui.characterId).toBeUndefined();
+  });
+});

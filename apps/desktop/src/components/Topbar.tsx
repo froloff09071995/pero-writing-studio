@@ -1,6 +1,7 @@
 import { countWords } from '@pero/core';
 import { formatNumber, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
+import { VIEWS } from '../store/store';
 import styles from './Topbar.module.css';
 
 /** Верхняя панель: название проекта, прогресс слов, состояние сохранения, переключатели. */
@@ -54,6 +55,20 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
           <span>{t('top.words', { words: formatNumber(total) })}</span>
         )}
       </div>
+
+      <nav className={styles.views} aria-label={t('view.label')}>
+        {VIEWS.map((v, i) => (
+          <button
+            key={v}
+            className={styles.view}
+            aria-current={ui.view === v ? 'page' : undefined}
+            onClick={() => void appStore.getState().setView(v)}
+            title={`${t(`view.${v}`)} (Ctrl+${i + 1})`}
+          >
+            {t(`view.${v}`)}
+          </button>
+        ))}
+      </nav>
 
       <span className={`${styles.save} ${styles[`save_${save}`]}`} role="status" title={saveError}>
         {save === 'error' ? t('save.error', { error: saveError ?? '' }) : t(`save.${save}`)}

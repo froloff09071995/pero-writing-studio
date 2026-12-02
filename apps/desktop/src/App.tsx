@@ -16,6 +16,12 @@ import {
   watchProject,
 } from './platform/native';
 import { appStore, useApp } from './store/app-store';
+import { VIEWS } from './store/store';
+import { BoardView } from './views/BoardView';
+import { CharactersView } from './views/CharactersView';
+import { GridView } from './views/GridView';
+import { TimelineView } from './views/TimelineView';
+import { WorldView } from './views/WorldView';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -64,10 +70,12 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void s.flush();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '1') {
-        // Ctrl+1 — рукопись (остальные виды появятся на этапах 6–7).
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-7]$/.test(e.key)) {
+        // Ctrl+1…7 — виды (Ctrl+7 «Обзор» — этап 7).
+        const v = VIEWS[Number(e.key) - 1];
+        if (!v || !s.project) return;
         e.preventDefault();
-        s.setUi({ focus: false });
+        void s.setView(v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -95,7 +103,8 @@ export function App() {
   if (!project) return <Welcome onOpened={opened} />;
 
   const showTree = ui.tree && !ui.focus;
-  const showInspector = ui.inspector && !ui.focus && hasScene;
+  const manuscript = ui.view === 'manuscript';
+  const showInspector = manuscript && ui.inspector && !ui.focus && hasScene;
   const columns = `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}`;
 
   return (
@@ -108,7 +117,9 @@ export function App() {
           </div>
         )}
         <main className={styles.center}>
-          {hasScene ? (
+          {!manuscript ? (
+            <CurrentView view={ui.view} />
+          ) : hasScene ? (
             <Editor />
           ) : (
             <div className={styles.empty}>
@@ -133,4 +144,21 @@ export function App() {
       <ConflictDialog />
     </div>
   );
+}
+
+function CurrentView({ view }: { view: (typeof VIEWS)[number] }) {
+  switch (view) {
+    case 'board':
+      return <BoardView />;
+    case 'grid':
+      return <GridView />;
+    case 'characters':
+      return <CharactersView />;
+    case 'world':
+      return <WorldView />;
+    case 'timeline':
+      return <TimelineView />;
+    default:
+      return null;
+  }
 }
