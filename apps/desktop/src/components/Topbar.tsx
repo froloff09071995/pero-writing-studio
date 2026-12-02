@@ -1,7 +1,11 @@
 import { countWords } from '@pero/core';
+import { useState } from 'react';
 import { formatNumber, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import { VIEWS } from '../store/store';
+import { ExportDialog } from './ExportDialog';
+import { ImportDialog } from './ImportDialog';
+import { LangSwitch } from './LangSwitch';
 import styles from './Topbar.module.css';
 
 /** Верхняя панель: название проекта, прогресс слов, состояние сохранения, переключатели. */
@@ -22,6 +26,7 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
   const target = project.meta.wordTarget;
   const ratio = target ? Math.min(1, total / target) : 0;
   const setUi = appStore.getState().setUi;
+  const [dialog, setDialog] = useState<'import' | 'export'>();
 
   return (
     <header className={styles.topbar}>
@@ -77,6 +82,40 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
       <div className={styles.tools}>
         <button
           className="icon-btn"
+          aria-pressed={ui.view === 'search'}
+          onClick={() => void appStore.getState().setView('search')}
+          title={t('top.search')}
+          aria-label={t('top.search')}
+        >
+          ⌕
+        </button>
+        <button
+          className="icon-btn"
+          onClick={() => setDialog('import')}
+          title={t('top.import')}
+          aria-label={t('top.import')}
+        >
+          ⤓
+        </button>
+        <button
+          className="icon-btn"
+          onClick={() => setDialog('export')}
+          title={t('top.export')}
+          aria-label={t('top.export')}
+        >
+          ⤒
+        </button>
+        <button
+          className={`btn ${styles.claude}`}
+          aria-pressed={ui.view === 'connect'}
+          onClick={() => void appStore.getState().setView('connect')}
+          title={t('top.connect')}
+        >
+          {t('top.claude')}
+        </button>
+        <LangSwitch />
+        <button
+          className="icon-btn"
           onClick={() => setUi({ focus: true })}
           title={t('top.focus')}
           aria-label={t('top.focus')}
@@ -104,6 +143,8 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
           ×
         </button>
       </div>
+      {dialog === 'import' && <ImportDialog onClose={() => setDialog(undefined)} />}
+      {dialog === 'export' && <ExportDialog onClose={() => setDialog(undefined)} />}
     </header>
   );
 }

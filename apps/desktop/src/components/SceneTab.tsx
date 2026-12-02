@@ -1,13 +1,6 @@
-import {
-  SCENE_STATUSES,
-  type Scene,
-  getTemplate,
-  localized,
-  sceneChecklist,
-  untaggedMentions,
-} from '@pero/core';
+import { SCENE_STATUSES, type Scene, getTemplate, sceneChecklist, untaggedMentions } from '@pero/core';
 import { useMemo } from 'react';
-import { t } from '../i18n';
+import { localized, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import styles from './Inspector.module.css';
 

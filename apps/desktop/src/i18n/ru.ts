@@ -1,4 +1,4 @@
-/** Строки интерфейса (русский). Ключи общие для всех языков; английский словарь появится на этапе 8. */
+/** Строки интерфейса (русский). Ключи общие для всех языков: английский словарь — en.ts. */
 export const ru = {
   'app.name': 'Перо',
 
@@ -346,6 +346,119 @@ export const ru = {
   'overview.onSpot': 'на месте',
   'overview.pickTemplate': 'Выберите шаблон, чтобы сверить сцены с битами структуры.',
   'overview.warnings': 'Все предупреждения проекта ({n})',
+
+  'top.search': 'Поиск по проекту (Ctrl+Shift+F)',
+  'top.import': 'Импорт из .md, .txt, .docx',
+  'top.export': 'Экспорт в .md, .txt, .docx, .epub',
+  'top.connect': 'Подключить к Claude',
+  'top.claude': 'Claude',
+  'top.lang': 'Язык интерфейса: English',
+
+  'view.search': 'Поиск',
+  'search.placeholder': 'Что найти в проекте',
+  'search.kinds': 'Где искать',
+  'search.kind.scene': 'Сцены',
+  'search.kind.character': 'Персонажи',
+  'search.kind.world': 'Мир',
+  'search.kind.note': 'Заметки',
+  'search.one.scene': 'Сцена',
+  'search.one.character': 'Персонаж',
+  'search.one.world': 'Мир',
+  'search.one.note': 'Заметка',
+  'search.sceneOnly': 'С фильтрами по сценам поиск идёт только по сценам.',
+  'search.hint':
+    'Поиск без учёта регистра и разницы «е/ё»: по тексту и карточкам сцен, персонажам, миру и заметкам.',
+  'search.none': 'Ничего не найдено.',
+  'search.count': 'Найдено: {n}',
+  'search.countLimited': 'Найдено: {n}, показаны первые {shown}',
+  'search.field.text': 'текст',
+  'search.field.title': 'название',
+  'search.field.aliases': 'варианты имени',
+  'search.field.notes': 'заметки',
+
+  'import.title': 'Импорт текста',
+  'import.lead':
+    'Файл .md, .txt или .docx разбивается на главы по заголовкам («# Глава» в Markdown, стили заголовков в Word, строки «Глава 1» в тексте), а главы — на сцены по разделителям «* * *».',
+  'import.pick': 'Выбрать файл…',
+  'import.filter': 'Текст и документы',
+  'import.empty': 'В файле не нашлось текста.',
+  'import.summary': 'Томов: {volumes}, глав: {chapters}, сцен: {scenes}',
+  'import.target': 'Главы без тома положить в',
+  'import.newVolume': 'новый том',
+  'import.volumeTitle': 'Название тома',
+  'import.note':
+    'Всё добавится в конец рукописи; существующие сцены не меняются. Сцены с текстом получат статус «Черновик».',
+  'import.run': 'Импортировать',
+
+  'export.title': 'Экспорт рукописи',
+  'export.format': 'Формат',
+  'export.fmt.docx': 'Word (.docx)',
+  'export.fmt.epub': 'Электронная книга (.epub)',
+  'export.fmt.md': 'Markdown (.md)',
+  'export.fmt.txt': 'Текст (.txt)',
+  'export.scope': 'Что выгрузить',
+  'export.whole': 'Всю рукопись',
+  'export.selected': 'Выбранные тома, главы и сцены',
+  'export.sceneTitles': 'Названия сцен как подзаголовки (иначе сцены разделяются «* * *»)',
+  'export.note':
+    'Заголовки томов появляются, если томов в выгрузке больше одного. Курсив и жирный из Markdown сохраняются в .docx и .epub.',
+  'export.run': 'Сохранить как…',
+  'export.save': 'Куда сохранить',
+  'export.done': 'Сохранено сцен: {n} — {path}',
+
+  'view.connect': 'Подключить к Claude',
+  'connect.lead':
+    'Встроенный MCP-сервер «Перо» даёт Claude доступ к этому проекту: читать, анализировать, предлагать правки. Предложения появляются во вкладке «Claude» инспектора, и вы решаете, что принять.',
+  'connect.mode': 'Что разрешить Claude',
+  'connect.mode.readonly': 'Только чтение',
+  'connect.modeHint.readonly': 'Claude читает и анализирует проект, но ничего не меняет и не предлагает.',
+  'connect.mode.propose': 'Предложения правок (по умолчанию)',
+  'connect.modeHint.propose': 'Правки текста приходят как предложения — вы принимаете или отклоняете каждую.',
+  'connect.mode.direct': 'Разрешить прямые правки',
+  'connect.modeHint.direct':
+    'Claude может сразу менять текст сцен. Перед каждой правкой сохраняется версия, так что всё можно откатить.',
+  'connect.server': 'MCP-сервер',
+  'connect.noServer':
+    'Сервер не найден рядом с приложением. В режиме разработки соберите его командой «pnpm sidecar».',
+  'connect.project': 'Проект: {path}',
+  'connect.desktop': 'Claude Desktop',
+  'connect.desktopHint':
+    'Кнопка допишет сервер «pero» в claude_desktop_config.json. Перед записью покажем, что изменится, и сохраним копию старого файла. После этого перезапустите Claude Desktop.',
+  'connect.desktopButton': 'Подключить к Claude Desktop',
+  'connect.confirmTitle': 'Изменить конфиг Claude Desktop?',
+  'connect.confirmText': 'Файл: {path}',
+  'connect.replaces': 'Сервер «pero» уже есть в конфиге — его настройки будут заменены.',
+  'connect.backupNote': 'Перед записью рядом сохранится копия старого файла (.bak).',
+  'connect.newFile': 'Файла ещё нет — он будет создан.',
+  'connect.write': 'Записать',
+  'connect.done': 'Готово: {path}. Перезапустите Claude Desktop, чтобы он увидел сервер.',
+  'connect.doneBackup':
+    'Готово: {path}. Копия старого конфига: {backup}. Перезапустите Claude Desktop, чтобы он увидел сервер.',
+  'connect.readError': 'Не удалось прочитать конфиг Claude Desktop: {error}',
+  'connect.writeError': 'Не удалось записать конфиг Claude Desktop: {error}',
+  'connect.code': 'Claude Code',
+  'connect.codeHint': 'Выполните эту команду в терминале, чтобы подключить сервер к Claude Code.',
+  'connect.copy': 'Копировать',
+  'connect.copied': 'Скопировано',
+  'diff.legendConfig': 'Зелёным — что добавится, зачёркнуто — что уберётся.',
+
+  'warn.arc_unused': 'Арка «{arc}» не привязана ни к одной сцене',
+  'warn.arc_stalled': 'Арка «{arc}» не продвигается {n} сцен подряд после сцены «{scene}»',
+  'warn.character_unused': 'Персонаж {name} не отмечен ни в одной сцене',
+  'warn.character_absent_returned': 'Персонаж {name} не появлялся {n} сцен подряд (до сцены «{scene}»)',
+  'warn.character_absent': 'Персонаж {name} не появляется уже {n} сцен, с «{scene}»',
+  'warn.scene_no_pov': 'У сцены «{scene}» не указан POV',
+  'warn.pov_not_tagged': 'POV-персонаж {name} не отмечен среди персонажей сцены «{scene}»',
+  'warn.mentioned_not_tagged': '{name} упомянут в сцене «{scene}» ({n} раз), но не отмечен',
+  'warn.invalid_date': 'Дата «{date}» в сцене «{scene}» не разобрана; используйте ГГГГ-ММ-ДД',
+  'warn.before_birth': '{name} присутствует в сцене «{scene}» ({date}) раньше своего рождения ({born})',
+  'warn.after_death': '{name} присутствует в сцене «{scene}» ({date}) после смерти ({died})',
+  'warn.beat_deviation':
+    'Бит «{beat}» стоит на {from}–{to} % рукописи (сцена «{scene}»), а в шаблоне — около {at} %: отклонение {n} %',
+  'warn.unknown_beat': 'Бит «{beat}» в сцене «{scene}» не из шаблона «{template}»',
+  'warn.unknown_character': 'В сцене «{scene}» указан несуществующий персонаж: {id}',
+  'warn.unknown_arc': 'В сцене «{scene}» указана несуществующая арка: {id}',
+  'warn.unknown_place': 'В сцене «{scene}» указано несуществующее место: {id}',
 } as const;
 
 export type MessageKey = keyof typeof ru;

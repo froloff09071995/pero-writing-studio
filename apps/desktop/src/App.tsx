@@ -6,7 +6,8 @@ import { Inspector } from './components/Inspector';
 import { Topbar } from './components/Topbar';
 import { Welcome } from './components/Welcome';
 import { Editor } from './editor/Editor';
-import { t } from './i18n';
+import { Toast } from './components/Toast';
+import { t, useLang } from './i18n';
 import {
   getPref,
   onWindowClose,
@@ -16,11 +17,13 @@ import {
   watchProject,
 } from './platform/native';
 import { appStore, useApp } from './store/app-store';
-import { VIEWS } from './store/store';
+import { VIEWS, type View } from './store/store';
 import { BoardView } from './views/BoardView';
 import { CharactersView } from './views/CharactersView';
 import { GridView } from './views/GridView';
+import { ConnectView } from './views/ConnectView';
 import { OverviewView } from './views/OverviewView';
+import { SearchView } from './views/SearchView';
 import { TimelineView } from './views/TimelineView';
 import { WorldView } from './views/WorldView';
 
@@ -36,6 +39,8 @@ export function App() {
   const ui = useApp((s) => s.ui);
   const hasScene = useApp((s) => !!s.sceneId);
   const root = useApp((s) => s.root);
+  // Смена языка перерисовывает всё приложение (строки берутся через t() при отрисовке).
+  const lang = useLang();
   const [theme, setTheme] = useState<Theme>(() => (getPref('theme') as Theme | null) ?? 'system');
 
   useEffect(() => applyTheme(theme), [theme]);
@@ -71,6 +76,10 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void s.flush();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyF') {
+        // Ctrl+Shift+F — поиск по проекту.
+        e.preventDefault();
+        if (s.project) void s.setView('search');
       } else if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-7]$/.test(e.key)) {
         // Ctrl+1…7 — виды.
         const v = VIEWS[Number(e.key) - 1];
@@ -101,7 +110,7 @@ export function App() {
     void setWindowTitle(t('app.name'));
   };
 
-  if (!project) return <Welcome onOpened={opened} />;
+  if (!project) return <Welcome key={lang} onOpened={opened} />;
 
   const showTree = ui.tree && !ui.focus;
   const manuscript = ui.view === 'manuscript';
@@ -109,7 +118,7 @@ export function App() {
   const columns = `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}`;
 
   return (
-    <div className={`${styles.shell} ${ui.focus ? styles.focus : ''}`}>
+    <div key={lang} className={`${styles.shell} ${ui.focus ? styles.focus : ''}`}>
       {!ui.focus && <Topbar onToggleTheme={toggleTheme} onClose={() => void close()} />}
       <div className={styles.body} style={{ gridTemplateColumns: columns }}>
         {showTree && (
@@ -143,11 +152,12 @@ export function App() {
         </button>
       )}
       <ConflictDialog />
+      <Toast />
     </div>
   );
 }
 
-function CurrentView({ view }: { view: (typeof VIEWS)[number] }) {
+function CurrentView({ view }: { view: View }) {
   switch (view) {
     case 'board':
       return <BoardView />;
@@ -161,6 +171,10 @@ function CurrentView({ view }: { view: (typeof VIEWS)[number] }) {
       return <TimelineView />;
     case 'overview':
       return <OverviewView />;
+    case 'search':
+      return <SearchView />;
+    case 'connect':
+      return <ConnectView />;
     default:
       return null;
   }

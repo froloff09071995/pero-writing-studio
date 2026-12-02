@@ -8,8 +8,11 @@
     "core:window:allow-set-title",
     "core:window:allow-destroy",
     "dialog:allow-open",
+    "dialog:allow-save",
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",
+    "fs:allow-read-file",
+    "fs:allow-write-file",
     "fs:allow-rename",
     "fs:allow-remove",
     "fs:allow-exists",
@@ -20,7 +23,14 @@
     "fs:allow-unwatch",
     {
       "identifier": "fs:scope",
-      "allow": [{ "path": "**" }, { "path": "$RESOURCE/**" }]
+      "allow": [
+        {
+          "path": "**"
+        },
+        {
+          "path": "$RESOURCE/**"
+        }
+      ]
     }
   ]
 }

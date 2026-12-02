@@ -1,7 +1,18 @@
-import { documentDir, join, resolveResource } from '@tauri-apps/api/path';
+import { invoke } from '@tauri-apps/api/core';
+import { configDir, dirname, documentDir, join, resolveResource } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open } from '@tauri-apps/plugin-dialog';
-import { copyFile, exists, mkdir, readDir, watch } from '@tauri-apps/plugin-fs';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import {
+  copyFile,
+  exists,
+  mkdir,
+  readDir,
+  readFile,
+  readTextFile,
+  watch,
+  writeFile,
+  writeTextFile,
+} from '@tauri-apps/plugin-fs';
 
 /** Диалог выбора папки. `undefined` — пользователь передумал. */
 export async function pickFolder(title: string): Promise<string | undefined> {
@@ -129,4 +140,79 @@ export async function watchProject(root: string, onChange: (paths: string[]) => 
     },
     { recursive: true, delayMs: 300 },
   );
+}
+
+// ---------- Импорт и экспорт ----------
+
+export interface PickedFile {
+  name: string;
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** Диалог выбора файла для импорта (.md, .txt, .docx). */
+export async function pickImportFile(title: string, filterName: string): Promise<PickedFile | undefined> {
+  const path = await open({
+    multiple: false,
+    directory: false,
+    title,
+    filters: [{ name: filterName, extensions: ['md', 'markdown', 'txt', 'docx'] }],
+  });
+  if (typeof path !== 'string') return undefined;
+  const name = path.split(/[\\/]/).pop() ?? path;
+  return { name, path, bytes: await readFile(path) };
+}
+
+/** Диалог «Сохранить как» и запись файла. Возвращает путь или `undefined`, если пользователь передумал. */
+export async function saveExportFile(
+  title: string,
+  defaultName: string,
+  ext: string,
+  filterName: string,
+  data: Uint8Array,
+): Promise<string | undefined> {
+  const path = await save({
+    title,
+    defaultPath: await join(await documentDir(), defaultName),
+    filters: [{ name: filterName, extensions: [ext] }],
+  });
+  if (!path) return undefined;
+  await writeFile(path, data);
+  return path;
+}
+
+// ---------- Подключение к Claude ----------
+
+/** Путь к встроенному MCP-серверу (sidecar) или `undefined`, если его нет рядом с приложением. */
+export async function sidecarPath(): Promise<string | undefined> {
+  try {
+    return (await invoke<string | null>('sidecar_path')) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `claude_desktop_config.json` в системной папке настроек (Windows — %APPDATA%\Claude, Linux — ~/.config/Claude). */
+export async function claudeDesktopConfigFile(): Promise<string> {
+  return join(await configDir(), 'Claude', 'claude_desktop_config.json');
+}
+
+export async function readTextIfExists(path: string): Promise<string | undefined> {
+  return (await exists(path)) ? readTextFile(path) : undefined;
+}
+
+/** Пишет конфиг: сначала резервная копия старого файла (если он был), потом новый текст. */
+export async function writeWithBackup(path: string, text: string, backup: string | undefined): Promise<void> {
+  await mkdir(await dirname(path), { recursive: true });
+  if (backup && (await exists(path))) await copyFile(path, backup);
+  await writeTextFile(path, text);
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }

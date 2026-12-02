@@ -2,7 +2,14 @@ import { promises as fsp } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Project, createComment, createEditProposal, localDay, saveProposal } from '@pero/core';
+import {
+  Project,
+  createComment,
+  createEditProposal,
+  localDay,
+  parseMarkdownBook,
+  saveProposal,
+} from '@pero/core';
 import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from './store';
@@ -397,5 +404,29 @@ describe('обзор: статистика и настройки', () => {
     });
     await s().setView('overview');
     expect(s().ui.view).toBe('overview');
+  });
+});
+
+describe('импорт и поиск', () => {
+  it('импорт добавляет главы и сцены в конец, правки текущей сцены сохраняются', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const before = s().project!.sceneOrder();
+    const rev = s().rev;
+    s().editText('Правка перед импортом.');
+    await s().flush();
+    const res = await s().importBook(parseMarkdownBook('## Г1\n\nПервая.\n\n* * *\n\nВторая.\n'), {
+      volumeTitle: 'Импорт',
+    });
+    expect(res?.sceneIds).toHaveLength(2);
+    expect(s().rev).toBeGreaterThan(rev);
+    expect(s().project!.sceneOrder().slice(0, before.length)).toEqual(before);
+    expect(s().project!.meta.volumes.at(-1)!.title).toBe('Импорт');
+    expect(await read(dir, 'scenes/s1.md')).toContain('Правка перед импортом.');
+    await s().setView('search');
+    expect(s().ui.view).toBe('search');
+    await s().openScene(res!.sceneIds[1]!);
+    expect(s().ui.view).toBe('manuscript');
+    expect(s().draft?.text).toBe('Вторая.\n');
   });
 });

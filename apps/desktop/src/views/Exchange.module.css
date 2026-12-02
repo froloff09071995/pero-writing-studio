@@ -1,0 +1,221 @@
+/* Поиск, импорт, экспорт и подключение к Claude. */
+
+.searchInput {
+  width: 100%;
+  max-width: 48rem;
+  font-size: 1.0625rem;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.kinds label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 60rem;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hit:hover,
+button.hit:focus-visible {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.hitHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.kind {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.snippet {
+  font-family: var(--font-prose);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.snippet mark {
+  background: var(--marker);
+  color: inherit;
+  border-radius: 2px;
+}
+
+/* ----- Импорт и экспорт ----- */
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 10px 0;
+}
+
+.formRow > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.formRow select,
+.formRow input[type='text'] {
+  width: auto;
+  min-width: 14rem;
+}
+
+.tree {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+}
+
+.tree ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: none;
+}
+
+.tree > ul {
+  padding-left: 0;
+}
+
+.tree label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.treeVolume {
+  font-weight: 700;
+}
+
+.treeChapter {
+  font-weight: 600;
+}
+
+.summary {
+  font-weight: 600;
+}
+
+.error {
+  color: var(--del);
+}
+
+/* ----- Подключение к Claude ----- */
+
+.connect {
+  max-width: 52rem;
+}
+
+.block {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.block h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mode label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mode small {
+  display: block;
+  color: var(--muted);
+}
+
+.code {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.diffBox {
+  max-height: 50vh;
+  overflow: auto;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+}
+
+fieldset.formRow {
+  min-width: 0;
+  padding: 0;
+  border: none;
+}

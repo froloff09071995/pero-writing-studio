@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { type RecentProject, loadRecent, pickFolder, prepareExample, saveRecent } from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
 import { Modal } from './Modal';
+import { LangSwitch } from './LangSwitch';
 import styles from './Welcome.module.css';
 
 /** Стартовый экран: открыть папку, создать проект, открыть пример, недавние проекты. */
@@ -64,6 +65,9 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
 
   return (
     <main className={styles.page}>
+      <div className={styles.lang}>
+        <LangSwitch />
+      </div>
       <div className={styles.card}>
         <h1 className={styles.logo}>{t('app.name')}</h1>
         <p className={styles.lead}>{t('welcome.lead')}</p>

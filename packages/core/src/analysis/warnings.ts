@@ -1,3 +1,4 @@
+import type { Localized } from '../structure/index.js';
 import type { AnalysisContext } from './context.js';
 import { ageAt, parseStoryDate } from './dates.js';
 import { manuscriptRibbon } from './ribbon.js';
@@ -22,7 +23,11 @@ export type WarningKind =
 export interface Warning {
   kind: WarningKind;
   severity: 'info' | 'warn';
+  /** Готовый текст на русском (для MCP и как запасной вариант). */
   message: string;
+  /** Код текста для перевода в интерфейсе: `warn.<code>` с подстановкой `params`. */
+  code?: string;
+  params?: Record<string, string | number | Localized>;
   sceneId?: string;
   characterId?: string;
   arcId?: string;
@@ -74,6 +79,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         kind: 'arc_unused',
         severity: 'info',
         arcId: arc.id,
+        code: 'arc_unused',
+        params: { arc: arc.name },
         message: `Арка «${arc.name}» не привязана ни к одной сцене`,
       });
       continue;
@@ -93,6 +100,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         arcId: arc.id,
         sceneId: after.id,
         scenes: worst.len,
+        code: 'arc_stalled',
+        params: { arc: arc.name, n: worst.len, scene: after.scene.title },
         message: `Арка «${arc.name}» не продвигается ${worst.len} сцен подряд после сцены «${after.scene.title}»`,
       });
     }
@@ -105,6 +114,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         kind: 'character_unused',
         severity: 'info',
         characterId: u.id,
+        code: 'character_unused',
+        params: { name: u.name },
         message: `Персонаж ${u.name} не отмечен ни в одной сцене`,
       });
       continue;
@@ -119,6 +130,12 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         characterId: u.id,
         scenes: gap,
         ...(returned ? { sceneId: u.longestGap.untilSceneId! } : {}),
+        code: returned ? 'character_absent_returned' : 'character_absent',
+        params: {
+          name: u.name,
+          n: gap,
+          scene: sceneTitle(returned ? u.longestGap.untilSceneId! : u.lastSceneId!),
+        },
         message: returned
           ? `Персонаж ${u.name} не появлялся ${gap} сцен подряд (до сцены «${sceneTitle(u.longestGap.untilSceneId!)}»)`
           : `Персонаж ${u.name} не появляется уже ${gap} сцен, с «${sceneTitle(u.lastSceneId!)}»`,
@@ -134,6 +151,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         kind: 'scene_no_pov',
         severity: 'warn',
         sceneId: s.id,
+        code: 'scene_no_pov',
+        params: { scene: sc.title },
         message: `У сцены «${sc.title}» не указан POV`,
       });
     } else if (!sc.characters.includes(sc.pov)) {
@@ -142,6 +161,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         severity: 'info',
         sceneId: s.id,
         characterId: sc.pov,
+        code: 'pov_not_tagged',
+        params: { name: charName(sc.pov), scene: sc.title },
         message: `POV-персонаж ${charName(sc.pov)} не отмечен среди персонажей сцены «${sc.title}»`,
       });
     }
@@ -153,18 +174,20 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
           severity: 'info',
           sceneId: s.id,
           characterId: cid,
+          code: 'mentioned_not_tagged',
+          params: { name: charName(cid), scene: sc.title, n: count },
           message: `${charName(cid)} упомянут в сцене «${sc.title}» (${count} раз), но не отмечен`,
         });
       }
     }
 
     for (const cid of s.present) {
-      if (!project.characters.has(cid)) out.push(badRef(s.id, sc.title, 'персонаж', cid));
+      if (!project.characters.has(cid)) out.push(badRef(s.id, sc.title, 'character', cid));
     }
     for (const aid of sc.arcs) {
-      if (!project.meta.arcs.some((a) => a.id === aid)) out.push(badRef(s.id, sc.title, 'арка', aid));
+      if (!project.meta.arcs.some((a) => a.id === aid)) out.push(badRef(s.id, sc.title, 'arc', aid));
     }
-    if (sc.place && !project.world.has(sc.place)) out.push(badRef(s.id, sc.title, 'место', sc.place));
+    if (sc.place && !project.world.has(sc.place)) out.push(badRef(s.id, sc.title, 'place', sc.place));
 
     const date = parseStoryDate(sc.storyDate);
     if (sc.storyDate && !date) {
@@ -172,6 +195,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         kind: 'invalid_date',
         severity: 'warn',
         sceneId: s.id,
+        code: 'invalid_date',
+        params: { date: sc.storyDate!, scene: sc.title },
         message: `Дата «${sc.storyDate}» в сцене «${sc.title}» не разобрана; используйте ГГГГ-ММ-ДД`,
       });
     }
@@ -186,6 +211,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
             severity: 'warn',
             sceneId: s.id,
             characterId: cid,
+            code: 'before_birth',
+            params: { name: c.name, scene: sc.title, date: sc.storyDate!, born: c.born ?? '' },
             message: `${c.name} присутствует в сцене «${sc.title}» (${sc.storyDate}) раньше своего рождения (${c.born})`,
           });
         }
@@ -196,6 +223,8 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
             severity: 'warn',
             sceneId: s.id,
             characterId: cid,
+            code: 'after_death',
+            params: { name: c.name, scene: sc.title, date: sc.storyDate!, died: c.died ?? '' },
             message: `${c.name} присутствует в сцене «${sc.title}» (${sc.storyDate}) после смерти (${c.died})`,
           });
         }
@@ -211,6 +240,15 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
       kind: 'beat_deviation',
       severity: 'warn',
       sceneId: sc.sceneId,
+      code: 'beat_deviation',
+      params: {
+        beat: b.beat.name,
+        from: Math.round(sc.start),
+        to: Math.round(sc.end),
+        scene: sc.title,
+        at: b.beat.at,
+        n: Math.round(sc.deviation),
+      },
       message:
         `Бит «${b.beat.name.ru}» стоит на ${Math.round(sc.start)}–${Math.round(sc.end)} % рукописи ` +
         `(сцена «${sc.title}»), а в шаблоне — около ${b.beat.at} %: отклонение ${Math.round(sc.deviation)} %`,
@@ -221,17 +259,23 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
       kind: 'unknown_beat',
       severity: 'info',
       sceneId: u.sceneId,
+      code: 'unknown_beat',
+      params: { beat: u.beat, scene: u.title, template: ribbon.template!.name },
       message: `Бит «${u.beat}» в сцене «${u.title}» не из шаблона «${ribbon.template!.name.ru}»`,
     });
   }
   return out;
 }
 
-function badRef(sceneId: string, title: string, what: string, id: string): Warning {
+const REF_RU = { character: 'персонаж', arc: 'арка', place: 'место' } as const;
+
+function badRef(sceneId: string, title: string, what: keyof typeof REF_RU, id: string): Warning {
   return {
     kind: 'unknown_reference',
     severity: 'warn',
     sceneId,
-    message: `В сцене «${title}» указан несуществующий ${what}: ${id}`,
+    code: `unknown_${what}`,
+    params: { scene: title, id },
+    message: `В сцене «${title}» указан несуществующий ${REF_RU[what]}: ${id}`,
   };
 }

@@ -4,8 +4,30 @@ import { EditorView as View } from '@codemirror/view';
 /** Связь инспектора с открытым редактором: выделить фрагмент, заменить текст (с отменой через Ctrl+Z). */
 let current: EditorView | undefined;
 
+let pending: { from: number; to: number } | undefined;
+
 export function attachEditor(view: EditorView | undefined): void {
   current = view;
+  if (view && pending) {
+    const { from, to } = pending;
+    pending = undefined;
+    // Ждём кадр: редактор только что создан, и фокус ещё может уйти с исчезнувшей кнопки.
+    requestAnimationFrame(() => revealRange(from, to));
+  }
+}
+
+/** Выделить фрагмент, когда откроется редактор (например, после перехода из поиска). */
+export function revealWhenReady(from: number, to: number): void {
+  const mine = { from, to };
+  pending = mine;
+  setTimeout(() => {
+    // Редактор уже был открыт и не пересоздавался — выделяем сразу.
+    if (pending === mine && current) attachEditor(current);
+  }, 100);
+  // Если редактор так и не открылся, просьба не должна сработать позже на другой сцене.
+  setTimeout(() => {
+    if (pending === mine) pending = undefined;
+  }, 2000);
 }
 
 export function revealRange(from: number, to: number): void {

@@ -1,5 +1,5 @@
 import type { Warning } from '@pero/core';
-import { t } from '../i18n';
+import { t, warningText } from '../i18n';
 import { appStore } from '../store/app-store';
 import styles from './Views.module.css';
 
@@ -24,10 +24,10 @@ export function Warnings({ items, title }: { items: Warning[]; title?: string })
             <li key={i} className={styles[`w_${w.severity}`]}>
               {w.sceneId || w.characterId ? (
                 <button className={styles.warnBtn} onClick={() => open(w)}>
-                  {w.message}
+                  {warningText(w)}
                 </button>
               ) : (
-                <span className={styles.warnText}>{w.message}</span>
+                <span className={styles.warnText}>{warningText(w)}</span>
               )}
             </li>
           ))}

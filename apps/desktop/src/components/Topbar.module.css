@@ -1,7 +1,7 @@
 .topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   height: 48px;
   padding: 0 10px;
   border-bottom: 1px solid var(--line);
@@ -9,7 +9,8 @@
 
 .title {
   margin: 0;
-  max-width: 34ch;
+  min-width: 6ch;
+  max-width: 24ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -25,11 +26,12 @@
   color: var(--muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .bar {
   position: relative;
-  width: 120px;
+  width: 64px;
   height: 6px;
   border-radius: 3px;
   background: var(--line);
@@ -45,13 +47,14 @@
 .views {
   display: flex;
   gap: 2px;
-  margin-left: 8px;
+  margin-left: 4px;
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .view {
-  padding: 5px 9px;
+  padding: 5px 7px;
   border: none;
   border-radius: var(--radius);
   background: transparent;
@@ -93,5 +96,23 @@
 
 .tools {
   display: flex;
+  align-items: center;
   gap: 2px;
+}
+
+.claude {
+  margin: 0 4px;
+  padding: 2px 10px;
+  font-size: 0.8125rem;
+}
+
+.claude[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+/* На узком окне прячем полоску прогресса и текст сохранения: остаются числа и значок. */
+@media (max-width: 1360px) {
+  .bar {
+    display: none;
+  }
 }

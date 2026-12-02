@@ -4,13 +4,12 @@ import {
   STRUCTURE_TEMPLATES,
   continuityReport,
   localDay,
-  localized,
   manuscriptRibbon,
   overview,
   wordsByDay,
 } from '@pero/core';
 import { useEffect, useMemo, useState } from 'react';
-import { formatNumber, t } from '../i18n';
+import { formatNumber, locale, localized, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import { useAnalysis } from './hooks';
 import o from './Overview.module.css';
@@ -81,7 +80,7 @@ function Days() {
   const today = series.at(-1)?.written ?? 0;
   const week = series.slice(-7).reduce((n, d) => n + d.written, 0);
   const max = Math.max(1, ...series.map((d) => d.written));
-  const fmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+  const fmt = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' });
   const label = (day: string) => fmt.format(new Date(`${day}T12:00:00`));
   return (
     <>

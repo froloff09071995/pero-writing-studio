@@ -15,10 +15,12 @@
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "desktop": "pnpm --filter @pero/desktop tauri dev"
+    "desktop": "pnpm --filter @pero/desktop tauri dev",
+    "sidecar": "node scripts/build-sidecar.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "bun": "1.4.5",
     "eslint": "^9.17.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "globals": "^15.14.0",

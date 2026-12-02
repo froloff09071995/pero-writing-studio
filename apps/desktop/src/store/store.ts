@@ -1,4 +1,8 @@
 import {
+  type ApplyImportOptions,
+  type ApplyImportResult,
+  type ImportedBook,
+  applyImport,
   type Character,
   type FsAdapter,
   type WorldEntry,
@@ -30,7 +34,9 @@ export type InspectorTab = 'scene' | 'rules' | 'versions' | 'claude';
 export type NodeKind = 'volume' | 'chapter' | 'scene';
 /** Виды центральной области (Ctrl+1…7). */
 export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline', 'overview'] as const;
-export type View = (typeof VIEWS)[number];
+/** Виды вне переключателя: поиск (Ctrl+Shift+F) и подключение к Claude. */
+export const EXTRA_VIEWS = ['search', 'connect'] as const;
+export type View = (typeof VIEWS)[number] | (typeof EXTRA_VIEWS)[number];
 export type ScenePatch = Partial<Omit<Scene, 'id' | 'text' | 'extra'>>;
 
 export interface Conflict {
@@ -50,6 +56,8 @@ export interface UiState {
   /** Выбранный персонаж и запись мира в своих видах. */
   characterId?: string;
   worldId?: string;
+  /** Последний поисковый запрос (сохраняется при переключении видов). */
+  searchQuery?: string;
 }
 
 export interface AppState {
@@ -138,6 +146,8 @@ export interface AppActions {
   saveCharacter(c: Character): Promise<void>;
   createWorldEntry(name: string, type: WorldEntry['type']): Promise<string>;
   saveWorldEntry(w: WorldEntry): Promise<void>;
+  /** Добавить в рукопись разобранный файл (новые тома, главы и сцены — в конец). */
+  importBook(book: ImportedBook, opts: ApplyImportOptions): Promise<ApplyImportResult | undefined>;
 
   setIssues(text: string, issues: RuleIssue[], metrics: SceneMetrics): void;
   setUi(patch: Partial<UiState>): void;
@@ -619,6 +629,14 @@ export function createAppStore(deps: StoreDeps) {
           id = (await p.createArc(name.trim() || t('default.arc', { n: p.meta.arcs.length + 1 }))).id;
         });
         return id;
+      },
+
+      async importBook(book, opts) {
+        let res: ApplyImportResult | undefined;
+        await structural(async (p) => {
+          res = await applyImport(p, book, opts);
+        });
+        return res;
       },
 
       async updateArc(arcId, patch) {

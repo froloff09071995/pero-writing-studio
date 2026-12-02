@@ -11,6 +11,8 @@ pnpm на этой машине запускается через corepack: `cor
 - `pnpm build` — сборка всех пакетов (core и mcp-server через tsc, desktop через vite)
 - `pnpm lint`, `pnpm typecheck`, `pnpm format` / `pnpm format:check`
 - `pnpm desktop` — запустить приложение Tauri в режиме разработки (нужны Rust и MSVC Build Tools)
+- `pnpm sidecar` — собрать MCP-сервер в один файл (`bun build --compile`) для Tauri sidecar: `apps/desktop/src-tauri/binaries/pero-mcp-<target-triple>`
+- `pnpm --filter @pero/desktop tauri build --bundles msi` (или `deb,appimage` на Linux) — установщик; в CI — задача `installers`
 - `node packages/mcp-server/dist/index.js --project examples/lighthouse` — MCP-сервер после сборки
 - `npx @modelcontextprotocol/inspector --cli node packages/mcp-server/dist/index.js --project examples/lighthouse --method tools/list` — проверка сервера через MCP Inspector (без `--cli` — веб-интерфейс)
 
@@ -24,6 +26,7 @@ pnpm на этой машине запускается через corepack: `cor
   - `host.ts` — проекты в памяти с перечитыванием при изменении файлов; `tools-read.ts`, `tools-write.ts` (каждый вызов пишется в `.pero/mcp-log.jsonl`, удаления нет), `resources.ts`, `prompts.ts`; `server.ts` собирает всё вместе (тесты подключаются через InMemoryTransport).
 - Предложения Claude — `packages/core/src/io/proposals.ts`: правки и заметки в `.pero/proposals/<id>.json`, поиск фрагмента по контексту (`locateEdit`), `applyProposalEdits`, `decide`. Журнал MCP — `io/mcp-log.ts`. Внешние изменения файлов — `Project.reloadPath(path)`.
 - Аналитика — `packages/core/src/analysis`: всё строится из `buildContext(project)` (сцены по порядку + упоминания), дальше `characterUsage`, `worldUsage`, `plotGrid`, `board`, `timeline`, `relationshipGraph`, `glossary`, `manuscriptRibbon` (лента и биты), `continuityReport`, `search`, `overview`. Приложение и MCP используют одни и те же функции.
+- Импорт и экспорт — `packages/core/src/exchange`: `parseImport` (.md, .txt, .docx) → `ImportedBook` → `applyImport`; `exportProject(project, format, { ids, sceneTitles })` (.md, .txt, .docx, .epub); `zip.ts` — ZIP без зависимостей; `claude.ts` — конфиг Claude Desktop и команда Claude Code.
 - Шаблоны структуры — `packages/core/src/structure/*.json` (`STRUCTURE_TEMPLATES`, `getTemplate`); статистика по дням — `io/stats.ts` (`.pero/stats.json`, пишется при сохранении текста в приложении).
 - Правила письма — `packages/core/src/rules`: одно правило — один файл в `rules/ru/` (id, название, объяснение, важность, `check`), список `RU_RULES`, запуск `checkText(text, resolveRuleSettings(settings.rules))`, метрики `sceneMetrics`, автоисправление `fixTypography`. Токенизация и стеммер — `src/text`. Каждое правило: ≥3 теста на срабатывание и ≥2 на отсутствие (`test/rules.test.ts`), и каждое срабатывает на примере (`test/rules-example.test.ts`).
 - `apps/desktop` — Tauri 2 + React 18 + Vite + Zustand, CSS-модули. Core подключается из исходников через alias.
@@ -32,8 +35,9 @@ pnpm на этой машине запускается через corepack: `cor
   - `editor/` — CodeMirror 6, подсветка правил (`rule-marks.ts`), проверка в Web Worker (`rules.worker.ts`, задержка 500 мс), `bridge.ts` — выделение и замена текста из инспектора.
   - `components/` — Welcome, Topbar, Binder (дерево со счётчиком предложений), Inspector (вкладки Сцена, Правила, Версии, Claude — `ClaudeTab.tsx`), DiffView, Modal, ConflictDialog.
   - Слежение за папкой: `watchProject` в `platform/native.ts` → `store.syncFromDisk(paths)` (подключено в `App.tsx`).
-  - `views/` — виды центральной области (Ctrl+1…7): `BoardView`, `GridView`, `CharactersView`, `WorldView`, `TimelineView`, `OverviewView`; `hooks.ts` — `useAnalysis()` (контекст по `rev`) и `useDraft()` (автосохранение форм). Вид хранится в `ui.view`, переход к сцене — `openScene(id)`.
-  - `i18n/` — строки интерфейса, только через `t('ключ')`.
+  - `views/` — виды центральной области (Ctrl+1…7, плюс `search` и `connect` вне переключателя): `BoardView`, `GridView`, `CharactersView`, `WorldView`, `TimelineView`, `OverviewView`; `hooks.ts` — `useAnalysis()` (контекст по `rev`) и `useDraft()` (автосохранение форм). Вид хранится в `ui.view`, переход к сцене — `openScene(id)`.
+  - `i18n/` — строки интерфейса, только через `t('ключ')`; словари `ru.ts` и `en.ts` (ключи и подстановки сверяет `i18n.test.ts`), язык — `setLang`/`useLang`. Предупреждения аналитики — `warningText(w)` по `w.code`.
+  - Поиск (`SearchView`, Ctrl+Shift+F), «Подключить к Claude» (`ConnectView`), диалоги `ImportDialog`/`ExportDialog`. Путь к sidecar — Rust-команда `sidecar_path` (`src-tauri/src/lib.rs`).
   - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 

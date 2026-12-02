@@ -32,4 +32,8 @@ export * from './io/snapshots.js';
 export * from './io/project.js';
 export * from './io/proposals.js';
 export * from './io/mcp-log.js';
+export * from './exchange/zip.js';
+export * from './exchange/import.js';
+export * from './exchange/export.js';
+export * from './exchange/claude.js';
 export { deepEqual } from './util/equal.js';
