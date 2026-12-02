@@ -176,7 +176,7 @@
 
 .arcOn {
   background: var(--arc);
-  color: #fff;
+  color: var(--arc-ink, var(--accent-ink));
 }
 
 .toggle {
@@ -297,7 +297,7 @@
 }
 .badgeAccent {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 
 .proposals,

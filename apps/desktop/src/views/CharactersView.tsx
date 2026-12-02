@@ -368,6 +368,7 @@ export function CharactersView() {
             type="text"
             value={name}
             placeholder={t('characters.newPh')}
+            autoFocus={project.characters.size === 0}
             aria-label={t('characters.newPh')}
             onChange={(e) => setName(e.target.value)}
           />

@@ -16,7 +16,7 @@ export function Modal({ title, onClose, children, actions, wide }: Props) {
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>(
-      '[data-autofocus], button, input, textarea, select',
+      '[data-autofocus], button:not([disabled]), input:not([disabled]), textarea, select, a[href]',
     );
     first?.focus();
     return () => prev?.focus();
@@ -29,7 +29,9 @@ export function Modal({ title, onClose, children, actions, wide }: Props) {
     }
     if (e.key === 'Tab' && box.current) {
       const items = [
-        ...box.current.querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex="0"]'),
+        ...box.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), textarea, select, a[href], [tabindex="0"]',
+        ),
       ];
       if (items.length === 0) return;
       const first = items[0]!;

@@ -1,7 +1,8 @@
 import { SCENE_STATUSES, type Scene, getTemplate, sceneChecklist, untaggedMentions } from '@pero/core';
-import { useMemo } from 'react';
+import { type CSSProperties, useMemo } from 'react';
 import { localized, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
+import { readableOn } from '../styles/contrast';
 import styles from './Inspector.module.css';
 
 type TextKey = 'synopsis' | 'goal' | 'conflict' | 'outcome' | 'storyDate' | 'beat';
@@ -166,7 +167,12 @@ export function SceneTab() {
                 <button
                   key={a.id}
                   className={`${styles.arc} ${on ? styles.arcOn : ''}`}
-                  style={{ ['--arc' as string]: a.color ?? 'var(--accent)' }}
+                  style={
+                    {
+                      '--arc': a.color ?? 'var(--accent)',
+                      '--arc-ink': readableOn(a.color ?? ''),
+                    } as CSSProperties
+                  }
                   aria-pressed={on}
                   onClick={() =>
                     edit({ arcs: on ? draft.arcs.filter((x) => x !== a.id) : [...draft.arcs, a.id] })

@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "desktop": "pnpm --filter @pero/desktop tauri dev",
-    "sidecar": "node scripts/build-sidecar.mjs"
+    "sidecar": "node scripts/build-sidecar.mjs",
+    "big-project": "node packages/core/test/big-project.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

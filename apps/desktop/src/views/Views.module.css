@@ -55,6 +55,19 @@
   margin: 0 0 14px;
 }
 
+/* Пустой раздел внутри вида: подсказка и одна кнопка. */
+.emptyInline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 4px 0 20px;
+}
+
+.emptyInline p {
+  margin: 0;
+}
+
 /* ----- Предупреждения ----- */
 
 .warnings {

@@ -13,6 +13,8 @@ pnpm на этой машине запускается через corepack: `cor
 - `pnpm desktop` — запустить приложение Tauri в режиме разработки (нужны Rust и MSVC Build Tools)
 - `pnpm sidecar` — собрать MCP-сервер в один файл (`bun build --compile`) для Tauri sidecar: `apps/desktop/src-tauri/binaries/pero-mcp-<target-triple>`
 - `pnpm --filter @pero/desktop tauri build --bundles msi` (или `deb,appimage` на Linux) — установщик; в CI — задача `installers`
+- `pnpm big-project <пустая папка>` — большой проект (500 сцен, 310 тыс. слов) для проверки скорости приложения
+- Выпуск: версия в `apps/desktop/src-tauri/tauri.conf.json`, тег `vX.Y.Z` → CI (`release`) создаёт выпуск на GitHub с установщиками
 - `node packages/mcp-server/dist/index.js --project examples/lighthouse` — MCP-сервер после сборки
 - `npx @modelcontextprotocol/inspector --cli node packages/mcp-server/dist/index.js --project examples/lighthouse --method tools/list` — проверка сервера через MCP Inspector (без `--cli` — веб-интерфейс)
 
@@ -38,6 +40,8 @@ pnpm на этой машине запускается через corepack: `cor
   - `views/` — виды центральной области (Ctrl+1…7, плюс `search` и `connect` вне переключателя): `BoardView`, `GridView`, `CharactersView`, `WorldView`, `TimelineView`, `OverviewView`; `hooks.ts` — `useAnalysis()` (контекст по `rev`) и `useDraft()` (автосохранение форм). Вид хранится в `ui.view`, переход к сцене — `openScene(id)`.
   - `i18n/` — строки интерфейса, только через `t('ключ')`; словари `ru.ts` и `en.ts` (ключи и подстановки сверяет `i18n.test.ts`), язык — `setLang`/`useLang`. Предупреждения аналитики — `warningText(w)` по `w.code`.
   - Поиск (`SearchView`, Ctrl+Shift+F), «Подключить к Claude» (`ConnectView`), диалоги `ImportDialog`/`ExportDialog`. Путь к sidecar — Rust-команда `sidecar_path` (`src-tauri/src/lib.rs`).
+  - Контраст палитры (WCAG AA) проверяет `styles/contrast.test.ts`; цвет текста на цвете автора — `readableOn` (`styles/contrast.ts`). Белый текст на акценте не писать: в тёмной теме акцент светлый, есть `--accent-ink`.
+  - Дерево рукописи — одна остановка Tab, по строкам ходят стрелки (`Binder.tsx`, `rowFocus`).
   - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 

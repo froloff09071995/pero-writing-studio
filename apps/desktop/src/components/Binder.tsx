@@ -37,6 +37,22 @@ function allChapters(p: Project): { volume: VolumeNode; chapter: ChapterNode }[]
   return p.meta.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({ volume, chapter })));
 }
 
+/** Ключи строк, которые сейчас видны в дереве (с учётом свёрнутых томов и глав). */
+function visibleKeys(p: Project, collapsed: Set<string>): Set<string> {
+  const out = new Set<string>();
+  for (const v of p.meta.volumes) {
+    out.add(keyOf({ kind: 'volume', id: v.id }));
+    if (collapsed.has(v.id)) continue;
+    for (const c of v.chapters) {
+      out.add(keyOf({ kind: 'chapter', id: c.id }));
+      if (collapsed.has(c.id)) continue;
+      for (const id of c.scenes) out.add(keyOf({ kind: 'scene', id }));
+    }
+  }
+  for (const id of p.unplacedScenes()) out.add(keyOf({ kind: 'scene', id }));
+  return out;
+}
+
 /** Дерево рукописи: тома → главы → сцены. */
 export function Binder() {
   const project = useApp((s) => s.project)!;
@@ -54,6 +70,8 @@ export function Binder() {
   const [dropKey, setDropKey] = useState<string>();
   const focusNext = useRef<string>();
   const nav = useRef<HTMLElement>(null);
+  // Дерево — одна остановка Tab: фокус получает одна строка, по строкам ходят стрелками.
+  const [activeKey, setActiveKey] = useState<string>();
 
   useEffect(() => {
     if (!focusNext.current) return;
@@ -131,6 +149,7 @@ export function Binder() {
 
   const onRowKey = (e: KeyboardEvent, r: Ref) => {
     if (editing) return;
+    const rows = () => [...(nav.current?.querySelectorAll<HTMLElement>('[data-node]') ?? [])];
     if (e.key === 'F2') {
       e.preventDefault();
       setEditing(r);
@@ -143,9 +162,30 @@ export function Binder() {
     } else if (!e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       // Перемещение фокуса по видимым строкам.
       e.preventDefault();
-      const rows = [...(nav.current?.querySelectorAll<HTMLElement>('[data-node]') ?? [])];
-      const i = rows.indexOf(e.currentTarget as HTMLElement);
-      rows[i + (e.key === 'ArrowUp' ? -1 : 1)]?.focus();
+      const list = rows();
+      const i = list.indexOf(e.currentTarget as HTMLElement);
+      list[i + (e.key === 'ArrowUp' ? -1 : 1)]?.focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const list = rows();
+      list[e.key === 'Home' ? 0 : list.length - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Как в дереве файлов: ← сворачивает или переходит к родителю, → разворачивает.
+      e.preventDefault();
+      const open = r.kind !== 'scene' && !collapsed.has(r.id);
+      if (e.key === 'ArrowRight' && r.kind !== 'scene' && !open) toggle(r.id);
+      else if (e.key === 'ArrowLeft' && open) toggle(r.id);
+      else if (e.key === 'ArrowLeft') {
+        const parent =
+          r.kind === 'scene'
+            ? project.meta.volumes.flatMap((v) => v.chapters).find((c) => c.scenes.includes(r.id))?.id
+            : r.kind === 'chapter'
+              ? project.findChapter(r.id)?.volume.id
+              : undefined;
+        const kind: NodeKind = r.kind === 'scene' ? 'chapter' : 'volume';
+        if (parent)
+          nav.current?.querySelector<HTMLElement>(`[data-node="${keyOf({ kind, id: parent })}"]`)?.focus();
+      }
     }
   };
 
@@ -208,6 +248,13 @@ export function Binder() {
 
   // ---------- Отрисовка ----------
 
+  // Строка, на которую попадает Tab: последняя, где был фокус; если её не видно — текущая сцена, иначе первая.
+  const visible = visibleKeys(project, collapsed);
+  const tabKey =
+    [activeKey, sceneId && keyOf({ kind: 'scene', id: sceneId })].find(
+      (k): k is string => !!k && visible.has(k),
+    ) ?? visible.values().next().value;
+
   const nameField = (r: Ref, value: string) => (
     <input
       className={styles.rename}
@@ -226,31 +273,49 @@ export function Binder() {
     />
   );
 
-  const actions = (r: Ref, addLabel?: string) => (
-    <span className={styles.actions}>
-      {addLabel && (
-        <button className="icon-btn" title={addLabel} aria-label={addLabel} onClick={() => void add(r)}>
-          +
+  const actions = (r: Ref, addLabel?: string) => {
+    const tab = keyOf(r) === tabKey ? 0 : -1;
+    return (
+      <span className={styles.actions}>
+        {addLabel && (
+          <button
+            className="icon-btn"
+            title={addLabel}
+            aria-label={addLabel}
+            tabIndex={tab}
+            onClick={() => void add(r)}
+          >
+            +
+          </button>
+        )}
+        <button
+          className="icon-btn"
+          title={t('binder.rename')}
+          aria-label={t('binder.rename')}
+          tabIndex={tab}
+          onClick={() => setEditing(r)}
+        >
+          ✎
         </button>
-      )}
-      <button
-        className="icon-btn"
-        title={t('binder.rename')}
-        aria-label={t('binder.rename')}
-        onClick={() => setEditing(r)}
-      >
-        ✎
-      </button>
-      <button
-        className="icon-btn"
-        title={t('binder.delete')}
-        aria-label={t('binder.delete')}
-        onClick={() => setConfirm(r)}
-      >
-        🗑
-      </button>
-    </span>
-  );
+        <button
+          className="icon-btn"
+          title={t('binder.delete')}
+          aria-label={t('binder.delete')}
+          tabIndex={tab}
+          onClick={() => setConfirm(r)}
+        >
+          🗑
+        </button>
+      </span>
+    );
+  };
+
+  /** Свойства кнопки-строки для перемещения фокуса по дереву. */
+  const rowFocus = (r: Ref) => ({
+    'data-node': keyOf(r),
+    tabIndex: keyOf(r) === tabKey ? 0 : -1,
+    onFocus: () => setActiveKey(keyOf(r)),
+  });
 
   const isEditing = (r: Ref) => editing && keyOf(editing) === keyOf(r);
 
@@ -275,7 +340,7 @@ export function Binder() {
           ) : (
             <button
               className={styles.label}
-              data-node={keyOf(r)}
+              {...rowFocus(r)}
               aria-current={current ? 'true' : undefined}
               onClick={() => void app().selectScene(id)}
               onDoubleClick={() => setEditing(r)}
@@ -347,6 +412,7 @@ export function Binder() {
               >
                 <button
                   className={styles.twisty}
+                  tabIndex={-1}
                   onClick={() => toggle(v.id)}
                   aria-expanded={open}
                   aria-label={open ? t('binder.collapse') : t('binder.expand')}
@@ -358,7 +424,7 @@ export function Binder() {
                 ) : (
                   <button
                     className={styles.label}
-                    data-node={keyOf(r)}
+                    {...rowFocus(r)}
                     onDoubleClick={() => setEditing(r)}
                     onClick={() => toggle(v.id)}
                     onKeyDown={(e) => onRowKey(e, r)}
@@ -388,6 +454,7 @@ export function Binder() {
                         >
                           <button
                             className={styles.twisty}
+                            tabIndex={-1}
                             onClick={() => toggle(c.id)}
                             aria-expanded={copen}
                             aria-label={copen ? t('binder.collapse') : t('binder.expand')}
@@ -399,7 +466,7 @@ export function Binder() {
                           ) : (
                             <button
                               className={styles.label}
-                              data-node={keyOf(cr)}
+                              {...rowFocus(cr)}
                               onDoubleClick={() => setEditing(cr)}
                               onClick={() => toggle(c.id)}
                               onKeyDown={(e) => onRowKey(e, cr)}

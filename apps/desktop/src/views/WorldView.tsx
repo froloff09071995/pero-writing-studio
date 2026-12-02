@@ -236,6 +236,7 @@ export function WorldView() {
               type="text"
               value={name}
               placeholder={t('world.newPh')}
+              autoFocus={project.world.size === 0}
               aria-label={t('world.newPh')}
               onChange={(e) => setName(e.target.value)}
             />

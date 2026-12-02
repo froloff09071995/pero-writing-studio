@@ -1,45 +1,60 @@
-import { promises as fsp } from 'node:fs';
-import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { board } from '../src/analysis/board.js';
+import { buildContext } from '../src/analysis/context.js';
+import { plotGrid } from '../src/analysis/grid.js';
+import { overview } from '../src/analysis/overview.js';
+import { manuscriptRibbon } from '../src/analysis/ribbon.js';
+import { search } from '../src/analysis/search.js';
+import { timeline } from '../src/analysis/timeline.js';
+import { characterUsage } from '../src/analysis/usage.js';
+import { continuityReport } from '../src/analysis/warnings.js';
 import { Project } from '../src/io/project.js';
 import { NodeFsAdapter } from '../src/node.js';
+import { checkText, resolveRuleSettings } from '../src/rules/index.js';
+import { makeBigProject } from './big-project.js';
 import { tempDir } from './helpers.js';
 
-describe('производительность', () => {
-  it('проект на 500 сцен и 300 тысяч слов открывается быстрее 2 с', async () => {
-    const dir = await tempDir();
-    await fsp.mkdir(path.join(dir, 'scenes'));
-    const paragraph = 'Ветер с моря бил в лицо, мокрый песок скрипел под сапогами, маяк молчал. ';
-    const text = paragraph.repeat(50); // ≈ 600 слов
-    const ids = Array.from({ length: 500 }, (_, i) => `s${i}`);
-    await Promise.all(
-      ids.map((id) =>
-        fsp.writeFile(
-          path.join(dir, 'scenes', `${id}.md`),
-          `---\nid: ${id}\ntitle: Сцена ${id}\nstatus: draft\ncharacters: [ch_a, ch_b]\n---\n${text}`,
-        ),
-      ),
-    );
-    const chapters = Array.from({ length: 50 }, (_, c) => ({
-      id: `c${c}`,
-      title: `Глава ${c}`,
-      scenes: ids.slice(c * 10, c * 10 + 10),
-    }));
-    await fsp.writeFile(
-      path.join(dir, 'project.json'),
-      JSON.stringify({
-        version: 1,
-        title: 'Большой',
-        volumes: [{ id: 'v1', title: 'Т', chapters }],
-        arcs: [],
-      }),
-    );
+/** Время вызова в мс. */
+async function time<T>(f: () => T | Promise<T>): Promise<[T, number]> {
+  const t = performance.now();
+  const r = await f();
+  return [r, performance.now() - t];
+}
 
-    const t = performance.now();
-    const p = await Project.open(new NodeFsAdapter(dir));
-    const ms = performance.now() - t;
+describe('производительность (SPEC 7: 300 тысяч слов, 500 сцен)', () => {
+  it('проект открывается быстрее 2 с, аналитика и проверка сцены — без задержек', async () => {
+    const dir = await tempDir();
+    await makeBigProject(dir);
+
+    const [p, openMs] = await time(() => Project.open(new NodeFsAdapter(dir)));
     expect(p.scenes.size).toBe(500);
     expect(p.totalWords()).toBeGreaterThanOrEqual(300_000);
-    expect(ms).toBeLessThan(2000);
-  });
+
+    const [ctx, ctxMs] = await time(() => buildContext(p));
+    const [, viewsMs] = await time(() => {
+      overview(ctx);
+      plotGrid(ctx);
+      board(ctx);
+      timeline(ctx);
+      characterUsage(ctx);
+      continuityReport(ctx);
+      manuscriptRibbon(ctx);
+    });
+    const [hits, searchMs] = await time(() => search(p, 'маяк'));
+    expect(hits.total).toBeGreaterThan(0);
+
+    // Проверка правил идёт в Web Worker по одной сцене после паузы 500 мс.
+    const rules = resolveRuleSettings(p.meta.settings.rules);
+    const text = p.scenes.get('s1')!.text;
+    const [, ruleMs] = await time(() => checkText(text, rules));
+
+    const report = { openMs, ctxMs, viewsMs, searchMs, ruleMs };
+    console.log('perf', Object.fromEntries(Object.entries(report).map(([k, v]) => [k, Math.round(v)])));
+
+    // SPEC: открытие меньше 2 с. Остальное — запас на медленную машину CI.
+    expect(openMs + ctxMs).toBeLessThan(2000);
+    expect(viewsMs).toBeLessThan(1500);
+    expect(searchMs).toBeLessThan(1000);
+    expect(ruleMs).toBeLessThan(250);
+  }, 30_000);
 });

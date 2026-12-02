@@ -75,7 +75,7 @@ button.hit:focus-visible {
 }
 
 .snippet mark {
-  background: var(--marker);
+  background: var(--marker-soft);
   color: inherit;
   border-radius: 2px;
 }

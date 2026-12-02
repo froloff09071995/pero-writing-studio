@@ -156,7 +156,12 @@ export function GridView() {
         </h3>
         <p className={styles.legend}>{t('grid.arcsHint')}</p>
         {grid.arcs.length === 0 ? (
-          <p className={styles.muted}>{t('grid.noArcs')}</p>
+          <div className={styles.emptyInline}>
+            <p className={styles.muted}>{t('grid.noArcs')}</p>
+            <button className="btn btn-primary" onClick={() => void addArc()}>
+              {t('grid.addArc')}
+            </button>
+          </div>
         ) : (
           <div className={styles.gridWrap}>
             <table className={styles.grid} data-grid="arcs">
@@ -192,50 +197,64 @@ export function GridView() {
         <h3 id="grid-chars" className={styles.muted}>
           {t('grid.characters')}
         </h3>
-        <p className={styles.legend}>
-          <span>
-            <span className={`${styles.mark} ${styles.markPov}`} aria-hidden /> {t('grid.pov')}
-          </span>
-          <span>
-            <span className={`${styles.mark} ${styles.markTagged}`} aria-hidden /> {t('grid.tagged')}
-          </span>
-          <span>
-            <span className={`${styles.mark} ${styles.markMentioned}`} aria-hidden /> {t('grid.mentioned')}
-          </span>
-        </p>
-        <div className={styles.gridWrap}>
-          <table className={styles.grid} data-grid="characters">
-            <Head cols={cols} {...(sceneId ? { sceneId } : {})} />
-            <tbody>
-              {grid.characters.map((c) => (
-                <tr key={c.id} data-row={c.id}>
-                  <th scope="row" className={styles.rowHead}>
-                    <button
-                      className={styles.link}
-                      onClick={() => {
-                        const s = appStore.getState();
-                        s.setUi({ characterId: c.id });
-                        void s.setView('characters');
-                      }}
-                    >
-                      {c.name}
-                    </button>
-                  </th>
-                  {c.cells.map((cell, i) => (
-                    <td key={cols[i]!.sceneId} data-scene={cols[i]!.sceneId} data-cell={cell ?? ''}>
-                      <span
-                        className={`${styles.mark} ${cell ? MARK[cell] : ''}`}
-                        role="img"
-                        aria-label={`${c.name} · ${cols[i]!.title}: ${t(`grid.cell.${cell ?? 'none'}`)}`}
-                        title={`${c.name} · ${cols[i]!.title}: ${t(`grid.cell.${cell ?? 'none'}`)}`}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {grid.characters.length > 0 && (
+          <p className={styles.legend}>
+            <span>
+              <span className={`${styles.mark} ${styles.markPov}`} aria-hidden /> {t('grid.pov')}
+            </span>
+            <span>
+              <span className={`${styles.mark} ${styles.markTagged}`} aria-hidden /> {t('grid.tagged')}
+            </span>
+            <span>
+              <span className={`${styles.mark} ${styles.markMentioned}`} aria-hidden /> {t('grid.mentioned')}
+            </span>
+          </p>
+        )}
+        {grid.characters.length === 0 ? (
+          <div className={styles.emptyInline}>
+            <p className={styles.muted}>{t('grid.noCharacters')}</p>
+            <button
+              className="btn btn-primary"
+              onClick={() => void appStore.getState().setView('characters')}
+            >
+              {t('grid.toCharacters')}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.gridWrap}>
+            <table className={styles.grid} data-grid="characters">
+              <Head cols={cols} {...(sceneId ? { sceneId } : {})} />
+              <tbody>
+                {grid.characters.map((c) => (
+                  <tr key={c.id} data-row={c.id}>
+                    <th scope="row" className={styles.rowHead}>
+                      <button
+                        className={styles.link}
+                        onClick={() => {
+                          const s = appStore.getState();
+                          s.setUi({ characterId: c.id });
+                          void s.setView('characters');
+                        }}
+                      >
+                        {c.name}
+                      </button>
+                    </th>
+                    {c.cells.map((cell, i) => (
+                      <td key={cols[i]!.sceneId} data-scene={cols[i]!.sceneId} data-cell={cell ?? ''}>
+                        <span
+                          className={`${styles.mark} ${cell ? MARK[cell] : ''}`}
+                          role="img"
+                          aria-label={`${c.name} · ${cols[i]!.title}: ${t(`grid.cell.${cell ?? 'none'}`)}`}
+                          title={`${c.name} · ${cols[i]!.title}: ${t(`grid.cell.${cell ?? 'none'}`)}`}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <Warnings items={warnings} />
