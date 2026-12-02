@@ -1,5 +1,6 @@
 import type { AnalysisContext } from './context.js';
 import { ageAt, parseStoryDate } from './dates.js';
+import { manuscriptRibbon } from './ribbon.js';
 import { characterUsage } from './usage.js';
 
 export type WarningKind =
@@ -14,6 +15,8 @@ export type WarningKind =
   | 'invalid_date'
   | 'before_birth'
   | 'after_death'
+  | 'beat_deviation'
+  | 'unknown_beat'
   | 'project_issue';
 
 export interface Warning {
@@ -198,6 +201,28 @@ export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf
         }
       }
     }
+  }
+  // ----- Структура (шаблон из project.json) -----
+  const ribbon = manuscriptRibbon(ctx);
+  for (const b of ribbon.beats) {
+    if (!b.off) continue;
+    const sc = b.scenes.reduce((x, y) => (y.deviation < x.deviation ? y : x));
+    out.push({
+      kind: 'beat_deviation',
+      severity: 'warn',
+      sceneId: sc.sceneId,
+      message:
+        `Бит «${b.beat.name.ru}» стоит на ${Math.round(sc.start)}–${Math.round(sc.end)} % рукописи ` +
+        `(сцена «${sc.title}»), а в шаблоне — около ${b.beat.at} %: отклонение ${Math.round(sc.deviation)} %`,
+    });
+  }
+  for (const u of ribbon.unknownBeats) {
+    out.push({
+      kind: 'unknown_beat',
+      severity: 'info',
+      sceneId: u.sceneId,
+      message: `Бит «${u.beat}» в сцене «${u.title}» не из шаблона «${ribbon.template!.name.ru}»`,
+    });
   }
   return out;
 }

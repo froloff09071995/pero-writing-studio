@@ -1,0 +1,57 @@
+{
+  "id": "seven_point",
+  "name": { "ru": "Семь точек", "en": "Seven-point structure" },
+  "beats": [
+    {
+      "id": "hook",
+      "at": 2,
+      "name": { "ru": "Крючок", "en": "Hook" },
+      "hint": {
+        "ru": "Исходное состояние, противоположное финалу.",
+        "en": "The starting state, opposite of the end."
+      }
+    },
+    {
+      "id": "plot_turn_1",
+      "at": 25,
+      "name": { "ru": "Первый поворот", "en": "Plot turn 1" },
+      "hint": { "ru": "Событие запускает конфликт.", "en": "The conflict is introduced." }
+    },
+    {
+      "id": "pinch_1",
+      "at": 37,
+      "name": { "ru": "Первое сжатие", "en": "Pinch 1" },
+      "hint": {
+        "ru": "Давление антагониста; герой вынужден действовать.",
+        "en": "Pressure forces the hero to act."
+      }
+    },
+    {
+      "id": "midpoint",
+      "at": 50,
+      "name": { "ru": "Середина", "en": "Midpoint" },
+      "hint": { "ru": "Герой переходит от реакции к действию.", "en": "From reaction to action." }
+    },
+    {
+      "id": "pinch_2",
+      "at": 62,
+      "name": { "ru": "Второе сжатие", "en": "Pinch 2" },
+      "hint": { "ru": "Удар: план рушится, герой остаётся один.", "en": "The plan fails; the hero is alone." }
+    },
+    {
+      "id": "plot_turn_2",
+      "at": 75,
+      "name": { "ru": "Второй поворот", "en": "Plot turn 2" },
+      "hint": {
+        "ru": "У героя появляется последний ключ к решению.",
+        "en": "The final piece falls into place."
+      }
+    },
+    {
+      "id": "resolution",
+      "at": 98,
+      "name": { "ru": "Развязка", "en": "Resolution" },
+      "hint": { "ru": "Конфликт разрешён; герой изменился.", "en": "The conflict is resolved." }
+    }
+  ]
+}

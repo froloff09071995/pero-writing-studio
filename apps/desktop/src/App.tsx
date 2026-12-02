@@ -20,6 +20,7 @@ import { VIEWS } from './store/store';
 import { BoardView } from './views/BoardView';
 import { CharactersView } from './views/CharactersView';
 import { GridView } from './views/GridView';
+import { OverviewView } from './views/OverviewView';
 import { TimelineView } from './views/TimelineView';
 import { WorldView } from './views/WorldView';
 
@@ -71,7 +72,7 @@ export function App() {
         e.preventDefault();
         void s.flush();
       } else if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-7]$/.test(e.key)) {
-        // Ctrl+1…7 — виды (Ctrl+7 «Обзор» — этап 7).
+        // Ctrl+1…7 — виды.
         const v = VIEWS[Number(e.key) - 1];
         if (!v || !s.project) return;
         e.preventDefault();
@@ -158,6 +159,8 @@ function CurrentView({ view }: { view: (typeof VIEWS)[number] }) {
       return <WorldView />;
     case 'timeline':
       return <TimelineView />;
+    case 'overview':
+      return <OverviewView />;
     default:
       return null;
   }

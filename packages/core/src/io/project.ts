@@ -372,6 +372,31 @@ export class Project {
     await this.saveMeta();
   }
 
+  // ---------- Настройки проекта ----------
+
+  /** Название, цель по словам, шаблон структуры. `null` убирает поле из project.json. */
+  async updateMeta(patch: {
+    title?: string;
+    wordTarget?: number | null;
+    structureTemplate?: string | null;
+  }): Promise<void> {
+    if (patch.title !== undefined) {
+      const title = patch.title.trim();
+      if (!title) throw new ProjectError('Название проекта не может быть пустым');
+      this.meta.title = title;
+    }
+    if (patch.wordTarget === null) delete this.meta.wordTarget;
+    else if (patch.wordTarget !== undefined) {
+      if (!Number.isInteger(patch.wordTarget) || patch.wordTarget <= 0) {
+        throw new ProjectError('Цель по словам — целое число больше нуля');
+      }
+      this.meta.wordTarget = patch.wordTarget;
+    }
+    if (patch.structureTemplate === null) delete this.meta.structureTemplate;
+    else if (patch.structureTemplate !== undefined) this.meta.structureTemplate = patch.structureTemplate;
+    await this.saveMeta();
+  }
+
   // ---------- Арки ----------
 
   /** Новая арка. Цвет по умолчанию — следующий из палитры, чтобы строки сетки различались. */

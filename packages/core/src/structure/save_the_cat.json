@@ -1,0 +1,111 @@
+{
+  "id": "save_the_cat",
+  "name": { "ru": "Save the Cat (15 битов)", "en": "Save the Cat (15 beats)" },
+  "beats": [
+    {
+      "id": "opening_image",
+      "at": 1,
+      "name": { "ru": "Начальный образ", "en": "Opening image" },
+      "hint": { "ru": "Снимок героя и мира до перемен.", "en": "A snapshot of the hero before the story." }
+    },
+    {
+      "id": "theme_stated",
+      "at": 5,
+      "name": { "ru": "Заявленная тема", "en": "Theme stated" },
+      "hint": {
+        "ru": "Кто-то подсказывает, чему герою предстоит научиться.",
+        "en": "Someone hints at the lesson."
+      }
+    },
+    {
+      "id": "setup",
+      "at": 6,
+      "name": { "ru": "Завязка", "en": "Setup" },
+      "hint": {
+        "ru": "Мир, герой, его изъяны и то, что нужно изменить.",
+        "en": "World, hero and what needs fixing."
+      }
+    },
+    {
+      "id": "catalyst",
+      "at": 10,
+      "name": { "ru": "Катализатор", "en": "Catalyst" },
+      "hint": { "ru": "Событие, после которого прежняя жизнь невозможна.", "en": "The life-changing event." }
+    },
+    {
+      "id": "debate",
+      "at": 15,
+      "name": { "ru": "Сомнения", "en": "Debate" },
+      "hint": { "ru": "Герой колеблется: идти ли дальше.", "en": "The hero hesitates." }
+    },
+    {
+      "id": "break_into_two",
+      "at": 20,
+      "name": { "ru": "Переход во второй акт", "en": "Break into two" },
+      "hint": { "ru": "Герой сам выбирает новый путь.", "en": "The hero chooses to act." }
+    },
+    {
+      "id": "b_story",
+      "at": 22,
+      "name": { "ru": "Вторая линия", "en": "B story" },
+      "hint": {
+        "ru": "Побочная линия, часто о любви или дружбе, несёт тему.",
+        "en": "A secondary story carrying the theme."
+      }
+    },
+    {
+      "id": "fun_and_games",
+      "at": 35,
+      "name": { "ru": "Развлечения и игры", "en": "Fun and games" },
+      "hint": { "ru": "Обещание жанра: то, ради чего читают.", "en": "The promise of the premise." }
+    },
+    {
+      "id": "midpoint",
+      "at": 50,
+      "name": { "ru": "Середина", "en": "Midpoint" },
+      "hint": {
+        "ru": "Ложная победа или ложное поражение; ставки растут.",
+        "en": "False victory or defeat; stakes rise."
+      }
+    },
+    {
+      "id": "bad_guys_close_in",
+      "at": 62,
+      "name": { "ru": "Враги наступают", "en": "Bad guys close in" },
+      "hint": { "ru": "Давление снаружи и сомнения внутри.", "en": "Pressure from outside and within." }
+    },
+    {
+      "id": "all_is_lost",
+      "at": 75,
+      "name": { "ru": "Всё потеряно", "en": "All is lost" },
+      "hint": { "ru": "Самая низкая точка; часто «запах смерти».", "en": "The lowest point." }
+    },
+    {
+      "id": "dark_night_of_the_soul",
+      "at": 78,
+      "name": { "ru": "Тёмная ночь души", "en": "Dark night of the soul" },
+      "hint": {
+        "ru": "Герой переживает поражение и находит ответ.",
+        "en": "The hero mourns and finds the answer."
+      }
+    },
+    {
+      "id": "break_into_three",
+      "at": 80,
+      "name": { "ru": "Переход в третий акт", "en": "Break into three" },
+      "hint": { "ru": "Решение найдено, обе линии сходятся.", "en": "The solution; A and B stories meet." }
+    },
+    {
+      "id": "finale",
+      "at": 90,
+      "name": { "ru": "Финал", "en": "Finale" },
+      "hint": { "ru": "Герой применяет урок и побеждает.", "en": "The hero applies the lesson and wins." }
+    },
+    {
+      "id": "final_image",
+      "at": 99,
+      "name": { "ru": "Финальный образ", "en": "Final image" },
+      "hint": { "ru": "Зеркало начального образа: что изменилось.", "en": "The mirror of the opening image." }
+    }
+  ]
+}

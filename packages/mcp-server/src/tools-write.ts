@@ -15,6 +15,7 @@ import {
   appendMcpLog,
   createComment,
   createEditProposal,
+  getTemplate,
   saveProposal,
   scenePath,
 } from '@pero/core';
@@ -36,7 +37,7 @@ const sceneMetaShape = {
   place: text('ID записи мира'),
   arcs: z.array(z.string()).optional().describe('ID арок (список целиком)'),
   storyDate: text('Дата внутри истории: ГГГГ, ГГГГ-ММ или ГГГГ-ММ-ДД'),
-  beat: text('Бит структуры'),
+  beat: text('Бит структуры: ID бита из шаблона проекта (см. structure в get_overview)'),
   goal: text('Цель сцены'),
   conflict: text('Конфликт'),
   outcome: text('Итог'),
@@ -126,6 +127,10 @@ function sceneWarnings(p: Project, s: Scene): string[] {
   }
   if (s.place && !p.world.has(s.place)) w.push(`Запись мира ${s.place} не найдена`);
   for (const a of s.arcs) if (!p.meta.arcs.some((x) => x.id === a)) w.push(`Арка ${a} не найдена`);
+  const tpl = getTemplate(p.meta.structureTemplate);
+  if (s.beat && tpl && !tpl.beats.some((b) => b.id === s.beat)) {
+    w.push(`Бита ${s.beat} нет в шаблоне ${tpl.id}; допустимые: ${tpl.beats.map((b) => b.id).join(', ')}`);
+  }
   return [...new Set(w)];
 }
 

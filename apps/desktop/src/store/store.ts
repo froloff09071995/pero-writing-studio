@@ -9,6 +9,9 @@ import {
   type SceneMetrics,
   type Proposal,
   type SnapshotInfo,
+  type StatsFile,
+  readStats,
+  recordWords,
   applyProposalEdits,
   decide,
   listProposals,
@@ -25,8 +28,8 @@ export const AUTOSAVE_DELAY_MS = 1000;
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 export type InspectorTab = 'scene' | 'rules' | 'versions' | 'claude';
 export type NodeKind = 'volume' | 'chapter' | 'scene';
-/** Виды центральной области (Ctrl+1…7). «Обзор» появится на этапе 7. */
-export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline'] as const;
+/** Виды центральной области (Ctrl+1…7). */
+export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline', 'overview'] as const;
 export type View = (typeof VIEWS)[number];
 export type ScenePatch = Partial<Omit<Scene, 'id' | 'text' | 'extra'>>;
 
@@ -75,6 +78,8 @@ export interface AppState {
   proposals: Proposal[];
   ui: UiState;
   toast?: string;
+  /** Слова по дням из .pero/stats.json. */
+  stats?: StatsFile;
 }
 
 export interface AppActions {
@@ -113,6 +118,13 @@ export interface AppActions {
   /** Файлы проекта изменились снаружи (пути относительно папки проекта). */
   syncFromDisk(paths: string[]): Promise<void>;
 
+  /** Название, цель по словам, шаблон структуры (null убирает). */
+  updateMeta(patch: {
+    title?: string;
+    wordTarget?: number | null;
+    structureTemplate?: string | null;
+  }): Promise<void>;
+  loadStats(): Promise<void>;
   /** Переключить вид; несохранённый текст сцены дописывается, чтобы аналитика видела его. */
   setView(view: View): Promise<void>;
   /** Открыть сцену в рукописи (из доски, сетки, хронологии, профилей). */
@@ -166,7 +178,18 @@ export function createAppStore(deps: StoreDeps) {
       if (!project || !draft || save === 'saved' || get().conflict) return;
       set({ save: 'saving', saveError: undefined });
       try {
+        const before = project.wordCount(draft.id);
         await project.saveScene(draft, { snapshot: 'auto', checkConflict: true });
+        // Статистика по дням: прирост слов от правок автора. Ошибка записи статистики не мешает сохранению.
+        const delta = project.wordCount(draft.id) - before;
+        if (delta !== 0) {
+          try {
+            const stats = await recordWords(project.fs, delta, project.totalWords());
+            if (get().project === project) set({ stats });
+          } catch {
+            // Статистика вспомогательная: без неё текст всё равно сохранён.
+          }
+        }
         // Если за время записи текст снова поменялся, сохраним ещё раз.
         if (get().draft === draft) set({ save: 'saved' });
         else {
@@ -244,8 +267,10 @@ export function createAppStore(deps: StoreDeps) {
         proposals: [],
         rev: get().rev + 1,
         ui: { ...get().ui, view: 'manuscript', characterId: undefined, worldId: undefined },
+        stats: undefined,
       });
       void get().loadProposals();
+      void get().loadStats();
       return project;
     };
 
@@ -299,6 +324,7 @@ export function createAppStore(deps: StoreDeps) {
           issues: [],
           snapshots: [],
           proposals: [],
+          stats: undefined,
           save: 'saved',
         });
       },
@@ -543,6 +569,17 @@ export function createAppStore(deps: StoreDeps) {
         };
         syncing = syncing.then(run, run);
         return syncing;
+      },
+
+      async updateMeta(patch) {
+        await structural((p) => p.updateMeta(patch));
+      },
+
+      async loadStats() {
+        const p = get().project;
+        if (!p) return;
+        const stats = await readStats(p.fs);
+        if (get().project === p) set({ stats });
       },
 
       async setView(view) {

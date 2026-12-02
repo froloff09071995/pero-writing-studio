@@ -240,3 +240,23 @@ describe('MCP: сетка совпадает с той, что рисует пр
     expect(fromMcp.arcs.find((a: { id: string }) => a.id === 'a3').scenes).toContain('s3');
   });
 });
+
+describe('MCP: структура', () => {
+  it('get_overview отдаёт шаблон, места битов и список шаблонов; неизвестный бит — предупреждение', async () => {
+    const { call } = await setup();
+    const o = await call('get_overview');
+    expect(o.structure.template).toBe('three_act');
+    const mid = o.structure.beats.find((b: { id: string }) => b.id === 'midpoint');
+    expect(mid).toMatchObject({ at: 50, scenes: [{ id: 's6' }] });
+    expect(o.templates.map((t: { id: string }) => t.id)).toEqual([
+      'three_act',
+      'save_the_cat',
+      'hero_journey',
+      'seven_point',
+    ]);
+    const r = await call('update_scene_meta', { id: 's2', patch: { beat: 'catalyst' } });
+    expect(r.warnings[0]).toMatch(/нет в шаблоне three_act/);
+    const ok = await call('update_scene_meta', { id: 's2', patch: { beat: 'setup' } });
+    expect(ok.warnings ?? []).toEqual([]);
+  });
+});

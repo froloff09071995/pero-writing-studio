@@ -1,4 +1,11 @@
-import { SCENE_STATUSES, type Scene, sceneChecklist, untaggedMentions } from '@pero/core';
+import {
+  SCENE_STATUSES,
+  type Scene,
+  getTemplate,
+  localized,
+  sceneChecklist,
+  untaggedMentions,
+} from '@pero/core';
 import { useMemo } from 'react';
 import { t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
@@ -32,6 +39,8 @@ export function SceneTab() {
     [savedText, tagged, pov, project],
   );
   const checklist = sceneChecklist(draft);
+  const template = getTemplate(project.meta.structureTemplate);
+  const beat = template?.beats.find((b) => b.id === draft.beat);
 
   const text = (key: TextKey, label: string, multiline = true, placeholder?: string) => (
     <label className={styles.field}>
@@ -180,7 +189,28 @@ export function SceneTab() {
 
       <div className={styles.two}>
         {text('storyDate', t('scene.storyDate'), false, t('scene.storyDateHint'))}
-        {text('beat', t('scene.beat'), false)}
+        {template ? (
+          <label className={styles.field}>
+            <span>{t('scene.beat')}</span>
+            <select
+              value={draft.beat ?? ''}
+              title={beat ? localized(beat.hint) : undefined}
+              onChange={(e) => edit({ beat: opt(e.target.value) })}
+            >
+              <option value="">{t('common.none')}</option>
+              {draft.beat && !beat && (
+                <option value={draft.beat}>{t('scene.beatUnknown', { id: draft.beat })}</option>
+              )}
+              {template.beats.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {t('scene.beatOption', { name: localized(b.name), at: b.at })}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          text('beat', t('scene.beat'), false, t('scene.beatNoTemplate'))
+        )}
       </div>
 
       {text('goal', t('scene.goal'))}

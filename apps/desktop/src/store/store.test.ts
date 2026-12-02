@@ -2,7 +2,7 @@ import { promises as fsp } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Project, createComment, createEditProposal, saveProposal } from '@pero/core';
+import { Project, createComment, createEditProposal, localDay, saveProposal } from '@pero/core';
 import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from './store';
@@ -369,5 +369,33 @@ describe('виды, арки, персонажи и мир', () => {
     await s().openProject(dir);
     expect(s().ui.view).toBe('manuscript');
     expect(s().ui.characterId).toBeUndefined();
+  });
+});
+
+describe('обзор: статистика и настройки', () => {
+  it('сохранение текста пишет прирост слов за сегодня', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const before = s().project!.wordCount('s1');
+    s().editText(`${s().draft!.text} Ещё три слова.`);
+    await s().flush();
+    await wait(50);
+    const today = localDay(new Date());
+    expect(s().stats?.days[today]?.written).toBe(s().project!.wordCount('s1') - before);
+    expect(s().stats?.days[today]?.total).toBe(s().project!.totalWords());
+    expect(JSON.parse(await read(dir, '.pero/stats.json')).days[today].written).toBe(3);
+  });
+
+  it('цель и шаблон меняются из обзора', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    await s().updateMeta({ wordTarget: 50000, structureTemplate: 'seven_point' });
+    expect(s().project!.meta).toMatchObject({ wordTarget: 50000, structureTemplate: 'seven_point' });
+    expect(JSON.parse(await read(dir, 'project.json'))).toMatchObject({
+      wordTarget: 50000,
+      structureTemplate: 'seven_point',
+    });
+    await s().setView('overview');
+    expect(s().ui.view).toBe('overview');
   });
 });

@@ -6,6 +6,10 @@ import {
   WORLD_TYPES,
   characterUsage,
   worldUsage,
+  manuscriptRibbon,
+  readStats,
+  wordsByDay,
+  STRUCTURE_TEMPLATES,
   checkText,
   getRule,
   resolveRuleSettings,
@@ -53,9 +57,38 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
 
   tool(
     'get_overview',
-    'Сводка проекта: название, цель и число слов, сцены по статусам, счётчики, все предупреждения.',
+    'Сводка проекта: название, цель и число слов, сцены по статусам, счётчики, все предупреждения. ' +
+      'structure — шаблон структуры проекта: для каждого бита идеальное место (at, % рукописи), сцены с этим битом, ' +
+      'их место на ленте (start–end, %) и отклонение; off — отклонение больше 10 %. ' +
+      'templates — все шаблоны с ID битов. wordsByDay — прирост слов за последние 14 дней.',
     {},
-    async (h) => json(overview(await h.ctx())),
+    async (h) => {
+      const ctx = await h.ctx();
+      const r = manuscriptRibbon(ctx);
+      const stats = await readStats(ctx.project.fs);
+      return json({
+        ...overview(ctx),
+        structure: r.template && {
+          template: r.template.id,
+          name: r.template.name.ru,
+          beats: r.beats.map((b) => ({
+            id: b.beat.id,
+            name: b.beat.name.ru,
+            at: b.beat.at,
+            scenes: b.scenes.map((s) => ({ id: s.sceneId, start: s.start, end: s.end })),
+            deviation: b.deviation,
+            off: b.off || undefined,
+          })),
+          unknownBeats: r.unknownBeats,
+        },
+        templates: STRUCTURE_TEMPLATES.map((t) => ({
+          id: t.id,
+          name: t.name.ru,
+          beats: t.beats.map((b) => b.id),
+        })),
+        wordsByDay: wordsByDay(stats, 14).filter((d) => d.written !== 0),
+      });
+    },
   );
 
   tool(

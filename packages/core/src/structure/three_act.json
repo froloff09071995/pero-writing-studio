@@ -1,0 +1,60 @@
+{
+  "id": "three_act",
+  "name": { "ru": "Три акта", "en": "Three acts" },
+  "beats": [
+    {
+      "id": "setup",
+      "at": 3,
+      "name": { "ru": "Завязка: обычный мир", "en": "Setup" },
+      "hint": { "ru": "Герой и его мир до перемен.", "en": "The hero and their world before the change." }
+    },
+    {
+      "id": "inciting_incident",
+      "at": 12,
+      "name": { "ru": "Побуждающее событие", "en": "Inciting incident" },
+      "hint": {
+        "ru": "Событие, которое нарушает привычный ход жизни.",
+        "en": "The event that upsets the status quo."
+      }
+    },
+    {
+      "id": "first_plot_point",
+      "at": 25,
+      "name": { "ru": "Первый поворот", "en": "First plot point" },
+      "hint": {
+        "ru": "Герой принимает вызов; начинается второй акт.",
+        "en": "The hero commits; act two begins."
+      }
+    },
+    {
+      "id": "midpoint",
+      "at": 50,
+      "name": { "ru": "Середина", "en": "Midpoint" },
+      "hint": {
+        "ru": "Открытие или поворот, меняющий цель или ставки.",
+        "en": "A reversal that raises the stakes."
+      }
+    },
+    {
+      "id": "second_plot_point",
+      "at": 75,
+      "name": { "ru": "Второй поворот", "en": "Second plot point" },
+      "hint": {
+        "ru": "Кризис; всё кажется потерянным, начинается третий акт.",
+        "en": "The crisis; act three begins."
+      }
+    },
+    {
+      "id": "climax",
+      "at": 88,
+      "name": { "ru": "Кульминация", "en": "Climax" },
+      "hint": { "ru": "Решающее столкновение.", "en": "The decisive confrontation." }
+    },
+    {
+      "id": "resolution",
+      "at": 97,
+      "name": { "ru": "Развязка", "en": "Resolution" },
+      "hint": { "ru": "Новый порядок после кульминации.", "en": "The new normal." }
+    }
+  ]
+}

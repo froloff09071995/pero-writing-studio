@@ -1,0 +1,84 @@
+{
+  "id": "hero_journey",
+  "name": { "ru": "Путь героя (12 этапов)", "en": "Hero's journey (12 stages)" },
+  "beats": [
+    {
+      "id": "ordinary_world",
+      "at": 3,
+      "name": { "ru": "Обычный мир", "en": "Ordinary world" },
+      "hint": { "ru": "Герой до приключения.", "en": "The hero before the adventure." }
+    },
+    {
+      "id": "call_to_adventure",
+      "at": 10,
+      "name": { "ru": "Зов к приключениям", "en": "Call to adventure" },
+      "hint": { "ru": "Вызов или проблема.", "en": "The challenge appears." }
+    },
+    {
+      "id": "refusal_of_the_call",
+      "at": 15,
+      "name": { "ru": "Отказ от зова", "en": "Refusal of the call" },
+      "hint": { "ru": "Страх и сомнения.", "en": "Fear and doubt." }
+    },
+    {
+      "id": "meeting_the_mentor",
+      "at": 20,
+      "name": { "ru": "Встреча с наставником", "en": "Meeting the mentor" },
+      "hint": { "ru": "Совет, дар или уверенность.", "en": "Advice, a gift or confidence." }
+    },
+    {
+      "id": "crossing_the_threshold",
+      "at": 25,
+      "name": { "ru": "Пересечение порога", "en": "Crossing the threshold" },
+      "hint": { "ru": "Герой входит в новый мир.", "en": "The hero enters the special world." }
+    },
+    {
+      "id": "tests_allies_enemies",
+      "at": 35,
+      "name": { "ru": "Испытания, союзники, враги", "en": "Tests, allies, enemies" },
+      "hint": { "ru": "Герой узнаёт правила нового мира.", "en": "The hero learns the rules." }
+    },
+    {
+      "id": "approach",
+      "at": 45,
+      "name": { "ru": "Приближение к пещере", "en": "Approach to the inmost cave" },
+      "hint": { "ru": "Подготовка к главному испытанию.", "en": "Preparing for the ordeal." }
+    },
+    {
+      "id": "ordeal",
+      "at": 50,
+      "name": { "ru": "Главное испытание", "en": "Ordeal" },
+      "hint": {
+        "ru": "Встреча со смертью или величайшим страхом.",
+        "en": "Facing death or the greatest fear."
+      }
+    },
+    {
+      "id": "reward",
+      "at": 60,
+      "name": { "ru": "Награда", "en": "Reward" },
+      "hint": { "ru": "Герой получает то, за чем шёл.", "en": "The hero seizes the prize." }
+    },
+    {
+      "id": "the_road_back",
+      "at": 75,
+      "name": { "ru": "Обратный путь", "en": "The road back" },
+      "hint": { "ru": "Последствия и погоня.", "en": "Consequences and pursuit." }
+    },
+    {
+      "id": "resurrection",
+      "at": 90,
+      "name": { "ru": "Воскресение", "en": "Resurrection" },
+      "hint": {
+        "ru": "Последнее испытание; герой преображается.",
+        "en": "The final test; the hero is transformed."
+      }
+    },
+    {
+      "id": "return_with_the_elixir",
+      "at": 97,
+      "name": { "ru": "Возвращение с эликсиром", "en": "Return with the elixir" },
+      "hint": { "ru": "Герой приносит пользу своему миру.", "en": "The hero brings something home." }
+    }
+  ]
+}
