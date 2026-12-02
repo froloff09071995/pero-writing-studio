@@ -1,0 +1,217 @@
+import { promises as fsp } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Project, applyProposalEdits, listProposals, readMcpLog } from '@pero/core';
+import { NodeFsAdapter } from '@pero/core/node';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ServerOptions } from '../src/args.js';
+import { createServer } from '../src/server.js';
+
+const EXAMPLE = fileURLToPath(new URL('../../../examples/lighthouse', import.meta.url));
+const cleanup: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  for (const f of cleanup.splice(0).reverse()) await f();
+});
+
+async function setup(opts: Partial<ServerOptions> = {}) {
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'pero-mcpw-'));
+  cleanup.push(() => fsp.rm(base, { recursive: true, force: true }));
+  const dir = path.join(base, 'lighthouse');
+  await fsp.cp(EXAMPLE, dir, { recursive: true });
+  const { server, registry } = await createServer({
+    projects: [dir],
+    readonly: false,
+    directEdits: false,
+    ...opts,
+  });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  cleanup.push(async () => {
+    await client.close();
+    registry.close();
+  });
+  const fs = new NodeFsAdapter(dir);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ответы разбираем как есть
+  const call = async <T = any>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+    const r = (await client.callTool({ name, arguments: args })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    if (r.isError) throw new Error(r.content[0]!.text);
+    return JSON.parse(r.content[0]!.text) as T;
+  };
+  return { dir, fs, client, call };
+}
+
+const WRITE_TOOLS = [
+  'add_comment',
+  'create_chapter',
+  'create_scene',
+  'create_volume',
+  'move_scene',
+  'propose_edit',
+  'update_scene_meta',
+  'upsert_character',
+  'upsert_world_entry',
+];
+
+describe('MCP: запись', () => {
+  it('набор инструментов зависит от флагов', async () => {
+    const names = async (o: Partial<ServerOptions>) =>
+      (await (await setup(o)).client.listTools()).tools.map((t) => t.name);
+    const normal = await names({});
+    expect(WRITE_TOOLS.every((t) => normal.includes(t))).toBe(true);
+    expect(normal).not.toContain('write_scene_text');
+    expect(await names({ directEdits: true })).toContain('write_scene_text');
+    const ro = await names({ readonly: true });
+    expect(ro.some((t) => WRITE_TOOLS.includes(t) || t === 'write_scene_text')).toBe(false);
+    // Ни одного инструмента удаления.
+    expect(normal.some((t) => /delete|remove/.test(t))).toBe(false);
+  });
+
+  it('propose_edit создаёт предложение, текст не меняется', async () => {
+    const { fs, call } = await setup();
+    const before = await fs.readText('scenes/s1.md');
+    const r = await call('propose_edit', {
+      sceneId: 's1',
+      comment: 'Убираю «вдруг»',
+      edits: [
+        { find: 'она вдруг поняла', replace: 'она поняла' },
+        { find: 'ей стало страшно', replace: 'у неё вспотели ладони' },
+      ],
+    });
+    expect(r.proposalId).toMatch(/^p_/);
+    expect(r.edits).toHaveLength(2);
+    expect(await fs.readText('scenes/s1.md')).toBe(before);
+    const [p] = await listProposals(fs);
+    expect(p).toMatchObject({ sceneId: 's1', kind: 'edit', comment: 'Убираю «вдруг»', status: 'pending' });
+    const project = await Project.open(fs);
+    const applied = applyProposalEdits(project.getScene('s1')!.text, p!.edits);
+    expect(applied.text).toContain('она поняла, что темнота');
+    expect(applied.text).toContain('у неё вспотели ладони');
+  });
+
+  it('понятные ошибки propose_edit', async () => {
+    const { call } = await setup();
+    await expect(
+      call('propose_edit', { sceneId: 's1', edits: [{ find: 'нет такого', replace: 'x' }] }),
+    ).rejects.toThrow(/не найден/);
+    await expect(
+      call('propose_edit', { sceneId: 's1', edits: [{ find: 'Вера', replace: 'Она' }] }),
+    ).rejects.toThrow(/occurrence/);
+    await expect(
+      call('propose_edit', { sceneId: 'nope', edits: [{ find: 'a', replace: 'b' }] }),
+    ).rejects.toThrow(/не найдена/);
+  });
+
+  it('add_comment — заметка на полях', async () => {
+    const { fs, call } = await setup();
+    const r = await call('add_comment', { sceneId: 's1', anchorText: 'Кабель перерезан', comment: 'Кто?' });
+    expect(r.anchor).toBe('Кабель перерезан');
+    const [c] = await listProposals(fs);
+    expect(c).toMatchObject({ kind: 'comment', comment: 'Кто?', id: r.commentId });
+  });
+
+  it('update_scene_meta: правка, очистка, предупреждения, неизвестные поля отклоняются', async () => {
+    const { fs, call } = await setup();
+    const r = await call('update_scene_meta', {
+      id: 's6',
+      patch: { pov: 'ch_vera', synopsis: null, characters: ['ch_vera', 'ch_ghost'], status: 'revised' },
+    });
+    expect(r.warnings).toEqual(['Персонаж ch_ghost не найден']);
+    const s = (await Project.open(fs)).getScene('s6')!;
+    expect(s).toMatchObject({ pov: 'ch_vera', status: 'revised', characters: ['ch_vera', 'ch_ghost'] });
+    expect(s.synopsis).toBeUndefined();
+    await expect(call('update_scene_meta', { id: 's6', patch: { text: 'x' } })).rejects.toThrow();
+    // Неизвестные поля frontmatter в файле не теряются.
+    await call('update_scene_meta', { id: 's1', patch: { beat: 'hook' } });
+    expect(await fs.readText('scenes/s1.md')).toContain('mood: тревога');
+  });
+
+  it('структура: том, глава, сцена, перенос', async () => {
+    const { fs, call } = await setup();
+    const v = await call('create_volume', { title: 'Том 3' });
+    const c = await call('create_chapter', { volumeId: v.id, title: 'Глава 5' });
+    const s = await call('create_scene', {
+      chapterId: c.id,
+      title: 'Эпилог',
+      text: 'Весной маяк покрасили.',
+      meta: { pov: 'ch_vera', status: 'draft' },
+    });
+    await call('move_scene', { sceneId: 's8', chapterId: c.id, position: 0 });
+    const p = await Project.open(fs);
+    expect(p.findChapter(c.id)!.chapter.scenes).toEqual(['s8', s.id]);
+    expect(p.getScene(s.id)).toMatchObject({
+      title: 'Эпилог',
+      pov: 'ch_vera',
+      status: 'draft',
+      text: 'Весной маяк покрасили.',
+    });
+    expect(p.issues).toEqual([]);
+  });
+
+  it('персонажи и мир: создание и обновление', async () => {
+    const { fs, call } = await setup();
+    const n = await call('upsert_character', {
+      data: { name: 'Пётр', role: 'secondary', speech: 'Коротко' },
+    });
+    expect(n.created).toBe(true);
+    await call('upsert_character', { data: { id: 'ch_vera', fear: 'Темнота', appearance: null } });
+    const w = await call('upsert_world_entry', { data: { name: 'Лодка «Чайка»', type: 'item' } });
+    const p = await Project.open(fs);
+    expect(p.characters.get(n.id)).toMatchObject({ name: 'Пётр', role: 'secondary', speech: 'Коротко' });
+    expect(p.characters.get('ch_vera')!.fear).toBe('Темнота');
+    expect(p.characters.get('ch_vera')!.appearance).toBeUndefined();
+    expect(p.world.get(w.id)).toMatchObject({ name: 'Лодка «Чайка»', type: 'item' });
+    await expect(call('upsert_character', { data: { id: 'ch_none', name: 'X' } })).rejects.toThrow(
+      /не найден/,
+    );
+    await expect(call('upsert_world_entry', { data: { name: 'Без типа' } })).rejects.toThrow(/type/);
+  });
+
+  it('write_scene_text только с --direct-edits, всегда со снапшотом', async () => {
+    const { fs, call } = await setup({ directEdits: true });
+    await call('write_scene_text', { id: 's2', text: 'Новый абзац.', mode: 'append' });
+    let p = await Project.open(fs);
+    expect(p.getScene('s2')!.text.endsWith('\n\nНовый абзац.')).toBe(true);
+    expect(await p.listSnapshots('s2')).toHaveLength(1);
+    await call('write_scene_text', { id: 's2', text: 'Только это.', mode: 'replace' });
+    p = await Project.open(fs);
+    expect(p.getScene('s2')!.text).toBe('Только это.');
+    expect(await p.listSnapshots('s2')).toHaveLength(2);
+  });
+
+  it('пишет журнал каждого вызова записи, включая ошибки', async () => {
+    const { fs, call } = await setup();
+    await call('add_comment', { sceneId: 's1', anchorText: 'Кабель перерезан', comment: 'Кто?' });
+    await call('create_volume', { title: 'Том 3' }).catch(() => undefined);
+    await call('propose_edit', { sceneId: 's1', edits: [{ find: 'нет', replace: 'x' }] }).catch(
+      () => undefined,
+    );
+    await call('get_overview');
+    const log = await readMcpLog(fs);
+    expect(log.map((l) => [l.tool, l.ok])).toEqual([
+      ['add_comment', true],
+      ['create_volume', true],
+      ['propose_edit', false],
+    ]);
+  });
+
+  it('чтение видит результат записи сразу', async () => {
+    const { call } = await setup();
+    await call('update_scene_meta', { id: 's6', patch: { pov: 'ch_vera' } });
+    const report = await call('get_continuity_report', { kinds: ['scene_no_pov'] });
+    expect(report).toEqual([]);
+  });
+
+  it('путь вне проекта не принимается', async () => {
+    const { call } = await setup();
+    await expect(call('update_scene_meta', { id: '../outside', patch: { title: 'x' } })).rejects.toThrow();
+    await expect(call('upsert_character', { data: { id: '..', name: 'x' } })).rejects.toThrow();
+  });
+});

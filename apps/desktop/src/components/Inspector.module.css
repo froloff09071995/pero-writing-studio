@@ -295,3 +295,69 @@
   flex-direction: column;
   gap: 8px;
 }
+.badgeAccent {
+  background: var(--accent);
+  color: #fff;
+}
+
+.proposals,
+.edits {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.commentCard {
+  border-left-color: var(--marker);
+  align-items: flex-start;
+}
+
+.proposalHead {
+  display: flex;
+  justify-content: space-between;
+}
+
+.proposalComment {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.edit {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.editMain {
+  width: 100%;
+  padding: 8px 10px 4px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-prose);
+}
+
+.editMain:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.stale {
+  opacity: 0.75;
+  border-style: dashed;
+}
+
+.stale > p {
+  padding: 0 10px;
+}

@@ -24,7 +24,7 @@ import type {
 import { deepEqual } from '../util/equal.js';
 import { writeAtomic } from './atomic.js';
 import { type MdFile, parseMd, serializeMd } from './frontmatter.js';
-import type { FsAdapter } from './fs.js';
+import { type FsAdapter, normalizeRelPath } from './fs.js';
 import {
   type SnapshotInfo,
   type SnapshotOptions,
@@ -68,6 +68,9 @@ export interface ProjectOptions {
 }
 
 export class ProjectError extends Error {}
+
+/** Что произошло с файлом при перечитывании. */
+export type ReloadResult = 'changed' | 'unchanged' | 'removed' | 'ignored';
 
 /** Файл сцены изменён снаружи, а в памяти есть своя версия. */
 export class SceneConflictError extends ProjectError {
@@ -473,6 +476,74 @@ export class Project {
   /** Содержимое файла сцены, каким его последний раз видел проект (для сравнения с диском). */
   lastKnownRaw(path: string): string | undefined {
     return path === PROJECT_FILE ? this.projectRaw : this.files.get(path)?.raw;
+  }
+
+  /**
+   * Перечитывает один файл проекта, изменённый снаружи (Claude, другой редактор, синхронизация).
+   * Свои записи узнаёт по содержимому и пропускает. Поддерживаются project.json и файлы
+   * scenes/, characters/, world/, notes/; остальное — `ignored`.
+   */
+  async reloadPath(path: string): Promise<ReloadResult> {
+    let rel: string;
+    try {
+      rel = normalizeRelPath(path);
+    } catch {
+      return 'ignored';
+    }
+    if (rel === PROJECT_FILE) {
+      if (!(await this.fs.exists(rel))) return 'ignored';
+      const raw = await this.fs.readText(rel);
+      if (raw === this.projectRaw) return 'unchanged';
+      try {
+        this.meta = normalizeMeta(JSON.parse(raw));
+      } catch {
+        return 'ignored'; // файл дописывается или повреждён — оставляем прежнюю структуру
+      }
+      this.projectRaw = raw;
+      this.revalidate();
+      return 'changed';
+    }
+    const m = /^(scenes|characters|world|notes)\/([^/]+)\.md$/.exec(rel);
+    if (!m || !isValidId(m[2])) return 'ignored';
+    const kind = m[1] as Kind;
+    const id = m[2]!;
+    const maps: Record<Kind, Map<string, unknown>> = {
+      scenes: this.scenes,
+      characters: this.characters,
+      world: this.world,
+      notes: this.notes,
+    };
+    if (!(await this.fs.exists(rel))) {
+      if (!maps[kind].has(id)) return 'ignored';
+      maps[kind].delete(id);
+      if (kind === 'scenes') this.words.delete(id);
+      this.files.delete(rel);
+      this.revalidate();
+      return 'removed';
+    }
+    const raw = await this.fs.readText(rel);
+    if (raw === this.files.get(rel)?.raw) return 'unchanged';
+    let md: MdFile;
+    try {
+      md = parseMd(raw);
+    } catch {
+      return 'ignored';
+    }
+    this.files.set(rel, md);
+    if (kind === 'scenes') this.putScene({ ...sceneFromMd(md.meta, md.body, id), id });
+    else if (kind === 'characters') this.characters.set(id, { ...characterFromMd(md.meta, md.body, id), id });
+    else if (kind === 'world') this.world.set(id, { ...worldFromMd(md.meta, md.body, id), id });
+    else this.notes.set(id, { ...noteFromMd(md.meta, md.body, id), id });
+    if (kind === 'scenes') this.revalidate();
+    return 'changed';
+  }
+
+  /** Пересчитывает проблемы структуры (ошибки разбора файлов сохраняются). */
+  private revalidate(): void {
+    this.issues = this.issues.filter(
+      (i) => (i.kind === 'parse_error' || i.kind === 'id_mismatch') && (!i.id || !this.scenes.has(i.id)),
+    );
+    this.validateStructure();
   }
 
   // ---------- Снапшоты ----------

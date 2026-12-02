@@ -68,7 +68,7 @@ describe('MCP: check_rules', () => {
 
 describe('MCP: инструменты чтения', () => {
   it('регистрирует все инструменты чтения с пометкой readOnly', async () => {
-    const client = await connect({ projects: [EXAMPLE] });
+    const client = await connect({ projects: [EXAMPLE], readonly: true });
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [

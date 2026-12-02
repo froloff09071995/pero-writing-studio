@@ -5,11 +5,15 @@ import { ProjectRegistry } from './host.js';
 import { registerPrompts } from './prompts.js';
 import { registerResources } from './resources.js';
 import { registerReadTools } from './tools-read.js';
+import { registerWriteTools } from './tools-write.js';
 
 const INSTRUCTIONS =
   'Сервер «Перо» даёт доступ к рукописи писателя: структура (тома → главы → сцены), персонажи, мир, ' +
   'арки, хронология и аналитика. Начинай с get_overview или get_structure. Текст сцен читай через ' +
-  'read_scene. Ответы — компактный JSON; пустые поля опущены.';
+  'read_scene. Ответы — компактный JSON; пустые поля опущены.\n' +
+  'Править текст — через propose_edit: автор увидит правки в приложении и примет или отклонит каждую. ' +
+  'Замечания к фрагментам — add_comment. Метаданные, структура, персонажи и мир — update_scene_meta, ' +
+  'create_*, move_scene, upsert_*. Удалять через сервер ничего нельзя.';
 
 export async function createServer(
   opts: ServerOptions,
@@ -24,6 +28,7 @@ export async function createServer(
 
   const server = new McpServer({ name: 'pero', version: CORE_VERSION }, { instructions: INSTRUCTIONS });
   registerReadTools(server, registry);
+  registerWriteTools(server, registry, opts);
   registerResources(server, registry);
   registerPrompts(server, registry);
   return { server, registry };

@@ -1,5 +1,5 @@
-import type { ChapterNode, Project, SceneStatus, VolumeNode } from '@pero/core';
-import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type ChapterNode, type Project, type SceneStatus, type VolumeNode, pendingCounts } from '@pero/core';
+import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { formatNumber, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import type { NodeKind } from '../store/store';
@@ -44,6 +44,8 @@ export function Binder() {
   const sceneId = useApp((s) => s.sceneId);
   const draftTitle = useApp((s) => s.draft?.title);
   const draftStatus = useApp((s) => s.draft?.status);
+  const proposals = useApp((s) => s.proposals);
+  const pending = useMemo(() => pendingCounts(proposals), [proposals]);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Ref>();
@@ -286,6 +288,11 @@ export function Binder() {
                 role="img"
               />
               <span className={styles.name}>{title || t('common.none')}</span>
+              {!!pending.get(id) && (
+                <span className={styles.pending} title={t('binder.pending', { n: pending.get(id)! })}>
+                  {pending.get(id)}
+                </span>
+              )}
               <span className={styles.words}>{formatNumber(project.wordCount(id))}</span>
             </button>
           )}

@@ -3,7 +3,9 @@ import type { Character, Project, Scene, WorldEntry } from '@pero/core';
 
 /** Ответ инструмента в компактном JSON (без отступов, без пустых полей). */
 export function json(data: unknown): CallToolResult {
-  return { content: [{ type: 'text', text: JSON.stringify(data, dropEmpty) }] };
+  // Пустой результат целиком (например, отчёт без замечаний) — всё равно валидный JSON.
+  const text = JSON.stringify(data, dropEmpty) ?? (Array.isArray(data) ? '[]' : '{}');
+  return { content: [{ type: 'text', text }] };
 }
 
 export function fail(message: string): CallToolResult {

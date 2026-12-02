@@ -78,6 +78,11 @@ export class ProjectHost {
     return this.context;
   }
 
+  /** Проект изменён своими силами (инструменты записи): аналитику нужно пересчитать. */
+  invalidate(): void {
+    this.context = undefined;
+  }
+
   close(): void {
     this.watcher?.close();
     this.watcher = undefined;

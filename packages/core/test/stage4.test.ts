@@ -175,3 +175,25 @@ describe('внешние изменения и ручные версии', () =>
     expect(await p.readSnapshotText('s1', name!)).toBe(p.getScene('s1')!.text);
   });
 });
+
+describe('diffText: замены подряд', () => {
+  it('слова, заменённые подряд, идут одним блоком', () => {
+    const before = 'но сейчас ей стало страшно, и она начала считать шаги';
+    const after = 'но сейчас у неё вспотели ладони, и она начала считать шаги';
+    const d = diffText(before, after);
+    expect(d.filter((p) => p.type === 'del').map((p) => p.text)).toEqual(['ей стало страшно']);
+    expect(d.filter((p) => p.type === 'add').map((p) => p.text)).toEqual(['у неё вспотели ладони']);
+    expect(
+      d
+        .filter((p) => p.type !== 'add')
+        .map((p) => p.text)
+        .join(''),
+    ).toBe(before);
+    expect(
+      d
+        .filter((p) => p.type !== 'del')
+        .map((p) => p.text)
+        .join(''),
+    ).toBe(after);
+  });
+});

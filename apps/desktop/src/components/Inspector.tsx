@@ -1,8 +1,10 @@
+import { pendingCounts } from '@pero/core';
 import type { KeyboardEvent } from 'react';
 import { t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import type { InspectorTab } from '../store/store';
 import styles from './Inspector.module.css';
+import { ClaudeTab } from './ClaudeTab';
 import { RulesTab } from './RulesTab';
 import { SceneTab } from './SceneTab';
 import { VersionsTab } from './VersionsTab';
@@ -14,6 +16,8 @@ export function Inspector() {
   const tab = useApp((s) => s.ui.tab);
   const hasScene = useApp((s) => !!s.draft);
   const issues = useApp((s) => s.issues.length);
+  // Считаем так же, как дерево: каждая правка и каждая заметка.
+  const claude = useApp((s) => (s.sceneId ? (pendingCounts(s.proposals).get(s.sceneId) ?? 0) : 0));
   const select = (x: InspectorTab) => appStore.getState().setUi({ tab: x });
 
   const onKey = (e: KeyboardEvent) => {
@@ -42,6 +46,9 @@ export function Inspector() {
           >
             {t(`tab.${x}`)}
             {x === 'rules' && issues > 0 && <span className={styles.badge}>{issues}</span>}
+            {x === 'claude' && claude > 0 && (
+              <span className={`${styles.badge} ${styles.badgeAccent}`}>{claude}</span>
+            )}
           </button>
         ))}
       </div>
@@ -49,12 +56,7 @@ export function Inspector() {
         {tab === 'scene' && <SceneTab />}
         {tab === 'rules' && <RulesTab />}
         {tab === 'versions' && <VersionsTab />}
-        {tab === 'claude' && (
-          <div className={styles.pane}>
-            <p>{t('claude.empty')}</p>
-            <p className={styles.muted}>{t('claude.hint')}</p>
-          </div>
-        )}
+        {tab === 'claude' && <ClaudeTab />}
       </div>
     </aside>
   );

@@ -132,7 +132,37 @@ function wordDiff(del: string, add: string): DiffPart[] {
       { type: 'add', text: add },
     ];
   }
-  return parts;
+  return groupChanges(parts);
+}
+
+/**
+ * Правки подряд, разделённые только пробелами, склеиваем в один блок «было → стало»:
+ * «ей стало страшно» → «у неё вспотели ладони» читается целиком, а не через слово.
+ */
+function groupChanges(parts: DiffPart[]): DiffPart[] {
+  const out: DiffPart[] = [];
+  let del = '';
+  let add = '';
+  const flush = (): void => {
+    if (del) out.push({ type: 'del', text: del });
+    if (add) out.push({ type: 'add', text: add });
+    del = add = '';
+  };
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]!;
+    const next = parts[i + 1];
+    if (p.type === 'del') del += p.text;
+    else if (p.type === 'add') add += p.text;
+    else if ((del || add) && /^\s+$/.test(p.text) && next && next.type !== 'eq') {
+      del += p.text;
+      add += p.text;
+    } else {
+      flush();
+      out.push(p);
+    }
+  }
+  flush();
+  return out;
 }
 
 /**

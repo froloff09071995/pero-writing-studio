@@ -15,6 +15,8 @@ export interface FsAdapter {
   listDirs(dir: string): Promise<string[]>;
   /** Создаёт папку вместе с родителями. */
   mkdir(dir: string): Promise<void>;
+  /** Дописывает в конец файла (создаёт файл). Необязательно: без него файл переписывается целиком. */
+  appendText?(path: string, data: string): Promise<void>;
 }
 
 export class PathError extends Error {}

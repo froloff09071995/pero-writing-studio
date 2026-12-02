@@ -1,7 +1,7 @@
 import { documentDir, join, resolveResource } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
-import { copyFile, exists, mkdir, readDir } from '@tauri-apps/plugin-fs';
+import { copyFile, exists, mkdir, readDir, watch } from '@tauri-apps/plugin-fs';
 
 /** Диалог выбора папки. `undefined` — пользователь передумал. */
 export async function pickFolder(title: string): Promise<string | undefined> {
@@ -107,4 +107,26 @@ export function onWindowClose(fn: () => Promise<void>): () => void {
     cancelled = true;
     unlisten?.();
   };
+}
+
+/**
+ * Следит за папкой проекта и сообщает изменённые пути (относительно папки, через `/`).
+ * События приходят пачками раз в ~300 мс. Возвращает функцию остановки.
+ */
+export async function watchProject(root: string, onChange: (paths: string[]) => void): Promise<() => void> {
+  const norm = (p: string): string => p.split('\\').join('/');
+  const base = `${norm(root).replace(/\/+$/, '')}/`;
+  const lower = base.toLowerCase();
+  return watch(
+    root,
+    (event) => {
+      const rel = event.paths
+        .map(norm)
+        .filter((p) => p.toLowerCase().startsWith(lower))
+        .map((p) => p.slice(base.length))
+        .filter(Boolean);
+      if (rel.length) onChange(rel);
+    },
+    { recursive: true, delayMs: 300 },
+  );
 }

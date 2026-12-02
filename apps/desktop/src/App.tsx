@@ -7,7 +7,14 @@ import { Topbar } from './components/Topbar';
 import { Welcome } from './components/Welcome';
 import { Editor } from './editor/Editor';
 import { t } from './i18n';
-import { getPref, onWindowClose, rememberRecent, setPref, setWindowTitle } from './platform/native';
+import {
+  getPref,
+  onWindowClose,
+  rememberRecent,
+  setPref,
+  setWindowTitle,
+  watchProject,
+} from './platform/native';
 import { appStore, useApp } from './store/app-store';
 
 type Theme = 'system' | 'light' | 'dark';
@@ -21,12 +28,30 @@ export function App() {
   const project = useApp((s) => s.project);
   const ui = useApp((s) => s.ui);
   const hasScene = useApp((s) => !!s.sceneId);
+  const root = useApp((s) => s.root);
   const [theme, setTheme] = useState<Theme>(() => (getPref('theme') as Theme | null) ?? 'system');
 
   useEffect(() => applyTheme(theme), [theme]);
 
   // Перед закрытием окна дописываем несохранённое.
   useEffect(() => onWindowClose(() => appStore.getState().flush()), []);
+
+  // Слежение за папкой проекта: правки Claude (MCP) и других программ появляются без перезапуска.
+  useEffect(() => {
+    if (!root) return;
+    let stop: (() => void) | undefined;
+    let alive = true;
+    watchProject(root, (paths) => void appStore.getState().syncFromDisk(paths))
+      .then((un) => {
+        if (alive) stop = un;
+        else un();
+      })
+      .catch((e: unknown) => console.warn('watch', e));
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [root]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -5,8 +5,14 @@ import {
   type Scene,
   SceneConflictError,
   type SceneMetrics,
+  type Proposal,
   type SnapshotInfo,
+  applyProposalEdits,
+  decide,
+  listProposals,
   parseMd,
+  saveProposal,
+  scenePath,
 } from '@pero/core';
 import { createStore } from 'zustand/vanilla';
 import { t } from '../i18n';
@@ -55,6 +61,8 @@ export interface AppState {
   issuesText?: string;
 
   snapshots: SnapshotInfo[];
+  /** Непросмотренные предложения правок и заметки Claude по всему проекту. */
+  proposals: Proposal[];
   ui: UiState;
   toast?: string;
 }
@@ -84,6 +92,17 @@ export interface AppActions {
   readSnapshotText(name: string): Promise<string>;
   restoreSnapshot(name: string): Promise<void>;
 
+  loadProposals(): Promise<void>;
+  /**
+   * Принять и отклонить правки предложения. Принятые применяются к тексту сцены (с версией до правки).
+   * Возвращает правки, которые не удалось найти в текущем тексте.
+   */
+  decideEdits(proposalId: string, accept: string[], reject: string[]): Promise<{ stale: string[] }>;
+  /** Закрыть заметку на полях. */
+  resolveComment(proposalId: string): Promise<void>;
+  /** Файлы проекта изменились снаружи (пути относительно папки проекта). */
+  syncFromDisk(paths: string[]): Promise<void>;
+
   setIssues(text: string, issues: RuleIssue[], metrics: SceneMetrics): void;
   setUi(patch: Partial<UiState>): void;
   showToast(text: string | undefined): void;
@@ -104,6 +123,8 @@ export function createAppStore(deps: StoreDeps) {
   const delay = deps.autosaveMs ?? AUTOSAVE_DELAY_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> | undefined;
+  /** Внешние изменения обрабатываются строго по очереди. */
+  let syncing: Promise<void> = Promise.resolve();
 
   return createStore<App>()((set, get) => {
     const bump = (): void => set((s) => ({ rev: s.rev + 1 }));
@@ -162,6 +183,27 @@ export function createAppStore(deps: StoreDeps) {
       bump();
     };
 
+    /** Открытую сцену изменили снаружи (например, Claude через MCP). */
+    const onCurrentSceneChanged = (p: Project, id: string): void => {
+      const disk = p.getScene(id);
+      const { save, draft, conflict } = get();
+      if (!draft) return;
+      if (!disk) {
+        // Файл удалён снаружи: если правок нет — закрываем сцену; иначе они сохранятся при записи.
+        if (save === 'saved') set({ sceneId: undefined, draft: undefined });
+        return;
+      }
+      if (save === 'saved' && !conflict) {
+        const textChanged = disk.text !== draft.text;
+        set((s) => ({ draft: clone(disk), textEpoch: textChanged ? s.textEpoch + 1 : s.textEpoch }));
+        return;
+      }
+      // Есть несохранённые правки — спрашиваем автора, не дожидаясь сохранения (SPEC, раздел 7).
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      set({ conflict: { sceneId: id, diskRaw: p.lastKnownRaw(scenePath(id)) ?? '', diskText: disk.text } });
+    };
+
     const loadProject = (root: string, project: Project): Project => {
       set({
         project,
@@ -175,8 +217,10 @@ export function createAppStore(deps: StoreDeps) {
         metrics: undefined,
         issuesText: undefined,
         snapshots: [],
+        proposals: [],
         rev: get().rev + 1,
       });
+      void get().loadProposals();
       return project;
     };
 
@@ -186,6 +230,7 @@ export function createAppStore(deps: StoreDeps) {
       save: 'saved',
       issues: [],
       snapshots: [],
+      proposals: [],
       ui: { tree: true, inspector: true, focus: false, tab: 'scene', highlight: true },
 
       async openProject(root) {
@@ -228,6 +273,7 @@ export function createAppStore(deps: StoreDeps) {
           conflict: undefined,
           issues: [],
           snapshots: [],
+          proposals: [],
           save: 'saved',
         });
       },
@@ -395,6 +441,83 @@ export function createAppStore(deps: StoreDeps) {
         if (scene) set((s) => ({ draft: clone(scene), save: 'saved', textEpoch: s.textEpoch + 1 }));
         bump();
         await get().loadSnapshots();
+      },
+
+      async loadProposals() {
+        const p = get().project;
+        if (!p) return;
+        const all = await listProposals(p.fs);
+        if (get().project === p) set({ proposals: all.filter((x) => x.status === 'pending') });
+      },
+
+      async decideEdits(proposalId, accept, reject) {
+        const p = get().project;
+        const proposal = get().proposals.find((x) => x.id === proposalId);
+        if (!p || !proposal) return { stale: [] };
+        if (get().sceneId === proposal.sceneId) {
+          await flush();
+          if (get().conflict) return { stale: [] };
+        }
+        await p.reloadPath(scenePath(proposal.sceneId));
+        const scene = p.getScene(proposal.sceneId);
+        let applied: string[] = [];
+        let stale: string[] = [];
+        if (scene && accept.length) {
+          const edits = proposal.edits.filter((e) => accept.includes(e.id) && e.status === 'pending');
+          const r = applyProposalEdits(scene.text, edits);
+          applied = r.applied;
+          stale = r.stale;
+          // Принятие создаёт версию (SPEC 6.4): прежний текст остаётся в истории.
+          if (applied.length) await p.saveScene({ ...scene, text: r.text }, { snapshot: 'always' });
+        }
+        const next = decide(proposal, applied, reject);
+        await saveProposal(p.fs, next);
+        set((s) => ({
+          proposals:
+            next.status === 'pending'
+              ? s.proposals.map((x) => (x.id === next.id ? next : x))
+              : s.proposals.filter((x) => x.id !== next.id),
+        }));
+        const fresh = p.getScene(proposal.sceneId);
+        if (applied.length && fresh && get().sceneId === proposal.sceneId) {
+          set((s) => ({ draft: clone(fresh), save: 'saved', textEpoch: s.textEpoch + 1 }));
+          if (get().ui.tab === 'versions') await get().loadSnapshots();
+        }
+        bump();
+        return { stale };
+      },
+
+      async resolveComment(proposalId) {
+        const p = get().project;
+        const c = get().proposals.find((x) => x.id === proposalId);
+        if (!p || !c) return;
+        await saveProposal(p.fs, decide(c, [], []));
+        set((s) => ({ proposals: s.proposals.filter((x) => x.id !== proposalId) }));
+      },
+
+      syncFromDisk(paths) {
+        const run = async (): Promise<void> => {
+          const p = get().project;
+          if (!p) return;
+          let changed = false;
+          let proposals = false;
+          for (const path of [...new Set(paths)]) {
+            if (path.startsWith('.pero/proposals/')) {
+              proposals = true;
+              continue;
+            }
+            if (path.startsWith('.pero/') || path.endsWith('.tmp')) continue;
+            const r = await p.reloadPath(path);
+            if (r !== 'changed' && r !== 'removed') continue;
+            changed = true;
+            const id = get().sceneId;
+            if (id && path === scenePath(id)) onCurrentSceneChanged(p, id);
+          }
+          if (changed) bump();
+          if (proposals) await get().loadProposals();
+        };
+        syncing = syncing.then(run, run);
+        return syncing;
       },
 
       setIssues(text, issues, metrics) {

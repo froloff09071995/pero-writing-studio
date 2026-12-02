@@ -24,4 +24,6 @@ export { writeAtomic } from './io/atomic.js';
 export { type MdFile, FrontmatterError, parseMd, serializeMd } from './io/frontmatter.js';
 export * from './io/snapshots.js';
 export * from './io/project.js';
+export * from './io/proposals.js';
+export * from './io/mcp-log.js';
 export { deepEqual } from './util/equal.js';

@@ -16,6 +16,8 @@
     "fs:allow-read-dir",
     "fs:allow-mkdir",
     "fs:allow-copy-file",
+    "fs:allow-watch",
+    "fs:allow-unwatch",
     {
       "identifier": "fs:scope",
       "allow": [{ "path": "**" }, { "path": "$RESOURCE/**" }]

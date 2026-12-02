@@ -2,6 +2,7 @@ import { promises as fsp } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Project, createComment, createEditProposal, saveProposal } from '@pero/core';
 import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from './store';
@@ -170,5 +171,122 @@ describe('хранилище приложения', () => {
       metrics,
     );
     expect(s().issues).toHaveLength(1);
+  });
+});
+
+describe('предложения Claude и внешние изменения', () => {
+  async function propose(dir: string, sceneId: string, edits: { find: string; replace: string }[]) {
+    const fs = new NodeFsAdapter(dir);
+    const p = await Project.open(fs);
+    const proposal = createEditProposal(sceneId, p.getScene(sceneId)!.text, edits, 'Правка');
+    await saveProposal(fs, proposal);
+    return proposal;
+  }
+
+  it('новое предложение появляется после события файловой системы', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    await wait(20);
+    expect(s().proposals).toEqual([]);
+    const pr = await propose(dir, 's1', [{ find: 'ей стало страшно', replace: 'у неё вспотели ладони' }]);
+    await s().syncFromDisk([`.pero/proposals/${pr.id}.json`]);
+    expect(s().proposals.map((x) => x.id)).toEqual([pr.id]);
+  });
+
+  it('принять одну правку, отклонить другую: текст, версия, закрытие предложения', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const pr = await propose(dir, 's1', [
+      { find: 'ей стало страшно', replace: 'у неё вспотели ладони' },
+      { find: 'она вдруг поняла', replace: 'она поняла' },
+    ]);
+    await s().loadProposals();
+    const epoch = s().textEpoch;
+    s().editText(s().draft!.text.replace('Маяк погас', 'Маяк погас совсем'));
+
+    const r1 = await s().decideEdits(pr.id, ['e1'], []);
+    expect(r1.stale).toEqual([]);
+    expect(s().draft!.text).toContain('у неё вспотели ладони');
+    expect(s().draft!.text).toContain('Маяк погас совсем'); // несохранённая правка автора не потерялась
+    expect(s().textEpoch).toBe(epoch + 1);
+    expect(s().proposals[0]!.edits.map((e) => e.status)).toEqual(['accepted', 'pending']);
+    expect(await read(dir, 'scenes/s1.md')).toContain('у неё вспотели ладони');
+    // Версия до принятия: текст автора без правки Claude.
+    const [latest] = await s().project!.listSnapshots('s1');
+    const before = await s().project!.readSnapshotText('s1', latest!.name);
+    expect(before).toContain('Маяк погас совсем');
+    expect(before).toContain('ей стало страшно');
+
+    await s().decideEdits(pr.id, [], ['e2']);
+    expect(s().proposals).toEqual([]);
+    expect(await read(dir, 'scenes/s1.md')).toContain('она вдруг поняла');
+    expect(JSON.parse(await read(dir, `.pero/proposals/${pr.id}.json`)).status).toBe('resolved');
+  });
+
+  it('устаревшая правка не применяется и остаётся на решение', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const pr = await propose(dir, 's1', [{ find: 'Кабель перерезан.', replace: 'Кабель цел.' }]);
+    await s().loadProposals();
+    s().editText(s().draft!.text.replace('Кабель перерезан.', 'Провод перерезан.'));
+    const r = await s().decideEdits(pr.id, ['e1'], []);
+    expect(r.stale).toEqual(['e1']);
+    expect(s().proposals[0]!.edits[0]!.status).toBe('pending');
+  });
+
+  it('заметки на полях закрываются', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const fs = new NodeFsAdapter(dir);
+    const c = createComment('s1', s().draft!.text, 'Кабель перерезан', 'Кто?');
+    await saveProposal(fs, c);
+    await s().loadProposals();
+    expect(s().proposals).toHaveLength(1);
+    await s().resolveComment(c.id);
+    expect(s().proposals).toEqual([]);
+  });
+
+  it('правка открытой сцены снаружи: без своих правок — подхватывается сразу', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const file = path.join(dir, 'scenes/s1.md');
+    const epoch = s().textEpoch;
+    await fsp.writeFile(file, (await fsp.readFile(file, 'utf8')).replace('Маяк погас', 'Свет погас'));
+    await s().syncFromDisk(['scenes/s1.md']);
+    expect(s().draft!.text).toContain('Свет погас');
+    expect(s().textEpoch).toBe(epoch + 1);
+    expect(s().conflict).toBeUndefined();
+  });
+
+  it('правка снаружи при несохранённых правках — сразу диалог', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    s().editText('Моя версия.');
+    const file = path.join(dir, 'scenes/s1.md');
+    await fsp.writeFile(file, (await fsp.readFile(file, 'utf8')).replace('Маяк погас', 'Свет погас'));
+    await s().syncFromDisk(['scenes/s1.md']);
+    expect(s().conflict?.diskText).toContain('Свет погас');
+    await wait(60);
+    expect(await fsp.readFile(file, 'utf8')).toContain('Свет погас'); // автосохранение не затёрло
+  });
+
+  it('новые сцены и структура от MCP появляются в дереве, свои записи не мешают', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const rev = s().rev;
+    s().editText('Своё.');
+    await s().flush();
+    await s().syncFromDisk(['scenes/s1.md']);
+    expect(s().rev).toBe(rev + 1); // только от собственного сохранения
+    const other = await Project.open(new NodeFsAdapter(dir));
+    const created = await other.createScene('c1', { title: 'От Claude' });
+    await s().syncFromDisk([
+      `scenes/${created.id}.md`,
+      'project.json',
+      'scenes/x.md.abc.tmp',
+      '.pero/history/s1/x.md',
+    ]);
+    expect(s().project!.findChapter('c1')!.chapter.scenes).toContain(created.id);
+    expect(s().project!.getScene(created.id)!.title).toBe('От Claude');
   });
 });
