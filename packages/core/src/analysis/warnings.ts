@@ -1,0 +1,212 @@
+import type { AnalysisContext } from './context.js';
+import { ageAt, parseStoryDate } from './dates.js';
+import { characterUsage } from './usage.js';
+
+export type WarningKind =
+  | 'arc_stalled'
+  | 'arc_unused'
+  | 'character_absent'
+  | 'character_unused'
+  | 'mentioned_not_tagged'
+  | 'scene_no_pov'
+  | 'pov_not_tagged'
+  | 'unknown_reference'
+  | 'invalid_date'
+  | 'before_birth'
+  | 'after_death'
+  | 'project_issue';
+
+export interface Warning {
+  kind: WarningKind;
+  severity: 'info' | 'warn';
+  message: string;
+  sceneId?: string;
+  characterId?: string;
+  arcId?: string;
+  /** Число сцен для «застрявших» арок и «пропавших» персонажей. */
+  scenes?: number;
+}
+
+export interface WarningThresholds {
+  /** Арка «не продвигается», если её нет столько сцен подряд. */
+  arcStallScenes: number;
+  /** Персонаж «пропал», если его нет столько сцен подряд. */
+  characterAbsentScenes: number;
+}
+
+export const DEFAULT_THRESHOLDS: WarningThresholds = { arcStallScenes: 4, characterAbsentScenes: 4 };
+
+/** Пороги из настроек проекта (`settings.analysis`) с подстановкой значений по умолчанию. */
+export function thresholdsOf(ctx: AnalysisContext): WarningThresholds {
+  const raw = ctx.project.meta.settings.analysis as Partial<WarningThresholds> | undefined;
+  return {
+    arcStallScenes: num(raw?.arcStallScenes) ?? DEFAULT_THRESHOLDS.arcStallScenes,
+    characterAbsentScenes: num(raw?.characterAbsentScenes) ?? DEFAULT_THRESHOLDS.characterAbsentScenes,
+  };
+}
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ? v : undefined);
+
+/**
+ * Отчёт о связности (SPEC 6.2, get_continuity_report): пропавшие персонажи, застрявшие арки,
+ * сцены без POV, даты и возраст, упомянутые, но не отмеченные персонажи, битые ссылки.
+ */
+export function continuityReport(ctx: AnalysisContext, thresholds = thresholdsOf(ctx)): Warning[] {
+  const out: Warning[] = [];
+  const { project } = ctx;
+  const charName = (id: string): string => project.characters.get(id)?.name ?? id;
+  const sceneTitle = (id: string): string => project.scenes.get(id)?.title || id;
+
+  for (const issue of project.issues) {
+    const w: Warning = { kind: 'project_issue', severity: 'warn', message: issue.message };
+    if (issue.id && project.scenes.has(issue.id)) w.sceneId = issue.id;
+    out.push(w);
+  }
+
+  // ----- Арки -----
+  for (const arc of project.meta.arcs) {
+    const orders = ctx.scenes.filter((s) => s.scene.arcs.includes(arc.id)).map((s) => s.order);
+    if (orders.length === 0) {
+      out.push({
+        kind: 'arc_unused',
+        severity: 'info',
+        arcId: arc.id,
+        message: `Арка «${arc.name}» не привязана ни к одной сцене`,
+      });
+      continue;
+    }
+    let worst = { len: 0, after: -1 };
+    for (let i = 1; i < orders.length; i++) {
+      const len = orders[i]! - orders[i - 1]! - 1;
+      if (len > worst.len) worst = { len, after: orders[i - 1]! };
+    }
+    const tail = ctx.scenes.length - 1 - orders.at(-1)!;
+    if (tail > worst.len) worst = { len: tail, after: orders.at(-1)! };
+    if (worst.len >= thresholds.arcStallScenes) {
+      const after = ctx.scenes[worst.after]!;
+      out.push({
+        kind: 'arc_stalled',
+        severity: 'warn',
+        arcId: arc.id,
+        sceneId: after.id,
+        scenes: worst.len,
+        message: `Арка «${arc.name}» не продвигается ${worst.len} сцен подряд после сцены «${after.scene.title}»`,
+      });
+    }
+  }
+
+  // ----- Персонажи -----
+  for (const u of characterUsage(ctx)) {
+    if (u.scenes.length === 0) {
+      out.push({
+        kind: 'character_unused',
+        severity: 'info',
+        characterId: u.id,
+        message: `Персонаж ${u.name} не отмечен ни в одной сцене`,
+      });
+      continue;
+    }
+    if (u.role === 'episodic') continue;
+    const gap = Math.max(u.longestGap.scenes, u.absentAtEnd);
+    if (gap >= thresholds.characterAbsentScenes) {
+      const returned = u.longestGap.scenes >= u.absentAtEnd && u.longestGap.untilSceneId;
+      out.push({
+        kind: 'character_absent',
+        severity: 'warn',
+        characterId: u.id,
+        scenes: gap,
+        ...(returned ? { sceneId: u.longestGap.untilSceneId! } : {}),
+        message: returned
+          ? `Персонаж ${u.name} не появлялся ${gap} сцен подряд (до сцены «${sceneTitle(u.longestGap.untilSceneId!)}»)`
+          : `Персонаж ${u.name} не появляется уже ${gap} сцен, с «${sceneTitle(u.lastSceneId!)}»`,
+      });
+    }
+  }
+
+  // ----- Сцены -----
+  for (const s of ctx.scenes) {
+    const sc = s.scene;
+    if (!sc.pov) {
+      out.push({
+        kind: 'scene_no_pov',
+        severity: 'warn',
+        sceneId: s.id,
+        message: `У сцены «${sc.title}» не указан POV`,
+      });
+    } else if (!sc.characters.includes(sc.pov)) {
+      out.push({
+        kind: 'pov_not_tagged',
+        severity: 'info',
+        sceneId: s.id,
+        characterId: sc.pov,
+        message: `POV-персонаж ${charName(sc.pov)} не отмечен среди персонажей сцены «${sc.title}»`,
+      });
+    }
+
+    for (const [cid, count] of s.characterMentions) {
+      if (!s.present.has(cid)) {
+        out.push({
+          kind: 'mentioned_not_tagged',
+          severity: 'info',
+          sceneId: s.id,
+          characterId: cid,
+          message: `${charName(cid)} упомянут в сцене «${sc.title}» (${count} раз), но не отмечен`,
+        });
+      }
+    }
+
+    for (const cid of s.present) {
+      if (!project.characters.has(cid)) out.push(badRef(s.id, sc.title, 'персонаж', cid));
+    }
+    for (const aid of sc.arcs) {
+      if (!project.meta.arcs.some((a) => a.id === aid)) out.push(badRef(s.id, sc.title, 'арка', aid));
+    }
+    if (sc.place && !project.world.has(sc.place)) out.push(badRef(s.id, sc.title, 'место', sc.place));
+
+    const date = parseStoryDate(sc.storyDate);
+    if (sc.storyDate && !date) {
+      out.push({
+        kind: 'invalid_date',
+        severity: 'warn',
+        sceneId: s.id,
+        message: `Дата «${sc.storyDate}» в сцене «${sc.title}» не разобрана; используйте ГГГГ-ММ-ДД`,
+      });
+    }
+    if (date) {
+      for (const cid of s.present) {
+        const c = project.characters.get(cid);
+        if (!c) continue;
+        const born = parseStoryDate(c.born);
+        if (born && ageAt(born, date) < 0) {
+          out.push({
+            kind: 'before_birth',
+            severity: 'warn',
+            sceneId: s.id,
+            characterId: cid,
+            message: `${c.name} присутствует в сцене «${sc.title}» (${sc.storyDate}) раньше своего рождения (${c.born})`,
+          });
+        }
+        const died = parseStoryDate(c.died);
+        if (died && date.key > died.key && !(died.month === undefined && date.year === died.year)) {
+          out.push({
+            kind: 'after_death',
+            severity: 'warn',
+            sceneId: s.id,
+            characterId: cid,
+            message: `${c.name} присутствует в сцене «${sc.title}» (${sc.storyDate}) после смерти (${c.died})`,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function badRef(sceneId: string, title: string, what: string, id: string): Warning {
+  return {
+    kind: 'unknown_reference',
+    severity: 'warn',
+    sceneId,
+    message: `В сцене «${title}» указан несуществующий ${what}: ${id}`,
+  };
+}

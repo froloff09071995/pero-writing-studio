@@ -12,6 +12,7 @@ pnpm на этой машине запускается через corepack: `cor
 - `pnpm lint`, `pnpm typecheck`, `pnpm format` / `pnpm format:check`
 - `pnpm desktop` — запустить приложение Tauri в режиме разработки (нужны Rust и MSVC Build Tools)
 - `node packages/mcp-server/dist/index.js --project examples/lighthouse` — MCP-сервер после сборки
+- `npx @modelcontextprotocol/inspector --cli node packages/mcp-server/dist/index.js --project examples/lighthouse --method tools/list` — проверка сервера через MCP Inspector (без `--cli` — веб-интерфейс)
 
 ## Устройство
 
@@ -20,6 +21,8 @@ pnpm на этой машине запускается через corepack: `cor
   - `@pero/core/node` — `NodeFsAdapter` (только для Node: MCP и тесты).
   - Тесты core работают на копии `examples/lighthouse` во временной папке; сам пример тесты не меняют.
 - `packages/mcp-server` — stdio-сервер на `@modelcontextprotocol/sdk`. stdout занят протоколом: логи только в stderr.
+  - `host.ts` — проекты в памяти с перечитыванием при изменении файлов; `tools-read.ts`, `resources.ts`, `prompts.ts`; `server.ts` собирает всё вместе (тесты подключаются через InMemoryTransport).
+- Аналитика — `packages/core/src/analysis`: всё строится из `buildContext(project)` (сцены по порядку + упоминания), дальше `characterUsage`, `plotGrid`, `timeline`, `continuityReport`, `search`, `overview`. Приложение и MCP используют одни и те же функции.
 - `apps/desktop` — Tauri 2 + React 18 + Vite + Zustand, CSS-модули. Core подключается из исходников через alias.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 
