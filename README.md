@@ -8,7 +8,7 @@
 
 ## Установка
 
-Установщики для Windows (.msi) и Linux (.deb, .AppImage) — в [Releases](../../releases).
+Установщики для Windows (.msi), macOS (.dmg, Apple Silicon и Intel), Linux (.deb, .AppImage) и Android (.apk) — в [Releases](../../releases). Как установить и что делать с предупреждениями SmartScreen и Gatekeeper — [docs/install.md](docs/install.md); подпись установщиков — [docs/signing.md](docs/signing.md).
 
 ## Разработка
 

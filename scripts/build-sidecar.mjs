@@ -16,15 +16,29 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ifMissing = process.argv.includes('--if-missing');
 const win = process.platform === 'win32';
 
-function hostTriple() {
-  if (process.env.TAURI_ENV_TARGET_TRIPLE) return process.env.TAURI_ENV_TARGET_TRIPLE;
+function rustHost() {
   const out = execFileSync('rustc', ['-vV'], { encoding: 'utf8' });
   const m = /^host:\s*(\S+)/m.exec(out);
   if (!m) throw new Error('Не удалось узнать target triple из `rustc -vV`');
   return m[1];
 }
 
-const triple = hostTriple();
+/** Платформа bun для target triple Rust (сборка Intel-версии для macOS на Apple Silicon и т. п.). */
+function bunTarget(t) {
+  const arch = t.startsWith('aarch64') ? 'arm64' : t.startsWith('x86_64') ? 'x64' : undefined;
+  const os = t.includes('apple-darwin')
+    ? 'darwin'
+    : t.includes('windows')
+      ? 'windows'
+      : t.includes('linux')
+        ? 'linux'
+        : undefined;
+  if (!arch || !os) throw new Error(`sidecar: bun не собирает под ${t}`);
+  return `bun-${os}-${arch}`;
+}
+
+const host = rustHost();
+const triple = process.env.TAURI_ENV_TARGET_TRIPLE || host;
 const ext = triple.includes('windows') ? '.exe' : '';
 const outDir = join(root, 'apps/desktop/src-tauri/binaries');
 const outFile = join(outDir, `pero-mcp-${triple}${ext}`);
@@ -57,5 +71,14 @@ else if (win && /[^ -~]/.test(bun)) {
   }
   bun = copy;
 }
-run(bun, ['build', 'packages/mcp-server/dist/index.js', '--compile', '--minify', '--outfile', outFile]);
+const cross = triple === host ? [] : [`--target=${bunTarget(triple)}`];
+run(bun, [
+  'build',
+  'packages/mcp-server/dist/index.js',
+  '--compile',
+  '--minify',
+  ...cross,
+  '--outfile',
+  outFile,
+]);
 console.error(`sidecar: ${outFile} (${(statSync(outFile).size / 1048576).toFixed(1)} МБ)`);

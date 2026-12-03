@@ -32,18 +32,39 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows .msi
+          - id: windows
+            name: Windows .msi
             os: windows-latest
             bundles: msi
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-          - name: Linux .deb, .AppImage
+          - id: linux
+            name: Linux .deb, .AppImage
             os: ubuntu-22.04
             bundles: deb,appimage
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/deb/*.deb
               apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          - id: macos-arm
+            name: macOS .dmg (Apple Silicon)
+            os: macos-latest
+            bundles: dmg
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          - id: macos-intel
+            name: macOS .dmg (Intel)
+            os: macos-latest
+            bundles: dmg
+            target: x86_64-apple-darwin
+            artifacts: |
+              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
+    # Подпись включается сама, когда в настройках репозитория добавлены секреты (docs/signing.md).
+    # Без них установщики собираются неподписанными, macOS — с ad-hoc подписью.
+    env:
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_APPLE_NOTARY: ${{ secrets.APPLE_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux system deps
@@ -57,14 +78,73 @@ jobs:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.id }}
       # bun ставится как dev-зависимость: он собирает MCP-сервер в один файл (sidecar).
       - run: pnpm install --frozen-lockfile
+
+      - name: Windows code signing certificate
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'cert.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pw = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+          Remove-Item $pfx
+          $ts = if ($env:WINDOWS_TIMESTAMP_URL) { $env:WINDOWS_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+          $conf = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = $ts } } }
+          $file = Join-Path $env:RUNNER_TEMP 'sign.conf.json'
+          $conf | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $file
+          "TAURI_SIGN_CONFIG=$($file -replace '\\', '/')" >> $env:GITHUB_ENV
+
+      - name: macOS signing identity
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Tauri читает эти переменные сам: импортирует сертификат, подписывает и (с APPLE_ID) нотаризует.
+          if [ "$HAS_APPLE_CERT" = "true" ]; then
+            {
+              echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+              echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+              echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            } >> "$GITHUB_ENV"
+            if [ "$HAS_APPLE_NOTARY" = "true" ]; then
+              {
+                echo "APPLE_ID=$APPLE_ID"
+                echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+                echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+              } >> "$GITHUB_ENV"
+            fi
+          else
+            # Ad-hoc подпись: без неё Apple Silicon считает скачанное приложение «повреждённым».
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+          fi
+
       # beforeBuildCommand собирает фронтенд и sidecar (scripts/build-sidecar.mjs), затем Tauri — установщики.
-      - run: pnpm --filter @pero/desktop tauri build --bundles ${{ matrix.bundles }}
+      - name: Build installers
+        shell: bash
+        run: |
+          args=(--bundles "${{ matrix.bundles }}")
+          if [ -n "${{ matrix.target }}" ]; then args+=(--target "${{ matrix.target }}"); fi
+          if [ -n "$TAURI_SIGN_CONFIG" ]; then args+=(--config "$TAURI_SIGN_CONFIG"); fi
+          pnpm --filter @pero/desktop tauri build "${args[@]}"
       - name: Sidecar answers over MCP
+        if: matrix.target == ''
         shell: bash
         run: |
           bin=$(ls apps/desktop/src-tauri/binaries/pero-mcp-*)
@@ -73,11 +153,11 @@ jobs:
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'; sleep 5; } \
-            | timeout 30 "$bin" --project examples/lighthouse --readonly > mcp.out || true
+            | perl -e 'alarm 30; exec @ARGV' "$bin" --project examples/lighthouse --readonly > mcp.out || true
           grep -q '"get_overview"' mcp.out
       - uses: actions/upload-artifact@v4
         with:
-          name: pero-${{ runner.os }}
+          name: pero-${{ matrix.id }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
 
@@ -104,7 +184,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Артефакт Linux хранит подпапки deb/ и appimage/ — берём сами файлы.
-          mapfile -t files < <(find dist -type f \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' \))
+          mapfile -t files < <(find dist -type f \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' \))
           printf '%s\n' "${files[@]}"
-          test ${#files[@]} -eq 3
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Перо $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+          # Windows, deb, AppImage, macOS Apple Silicon и Intel.
+          test ${#files[@]} -eq 5
+          # Контрольные суммы: по ним можно проверить, что файл скачан целиком и не подменён (docs/install.md).
+          sha256sum "${files[@]}" | sed 's#  .*/#  #' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt --title "Перо $GITHUB_REF_NAME" --notes-file docs/release-notes.md
