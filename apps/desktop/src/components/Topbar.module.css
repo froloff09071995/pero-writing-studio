@@ -110,6 +110,30 @@
   background: var(--accent-soft);
 }
 
+.sync {
+  position: relative;
+}
+
+.sync[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+.badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  border: 1px solid var(--del);
+  background: var(--del-soft);
+  color: var(--del);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
 /* На узком окне прячем полоску прогресса и текст сохранения: остаются числа и значок. */
 @media (max-width: 1360px) {
   .bar {

@@ -241,3 +241,42 @@ fieldset.formRow {
 pre.code {
   margin: 0;
 }
+
+/* ----- Синхронизация ----- */
+
+.conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conflicts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.conflicts li > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.conflicts .row {
+  margin-top: 0;
+}
+
+.grow {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-direction: column;
+  gap: 4px;
+}

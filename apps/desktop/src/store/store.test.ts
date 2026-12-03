@@ -459,3 +459,27 @@ describe('импорт и поиск', () => {
     expect(s().draft?.text).toBe('Вторая.\n');
   });
 });
+
+describe('синхронизация', () => {
+  it('копия-конфликт находится при открытии и через слежение; «взять копию» обновляет открытую сцену', async () => {
+    const { dir, s } = await setup();
+    const raw = await read(dir, 'scenes/s1.md');
+    const theirs = raw.replace(/\n*$/, '\n\nАбзац с ноутбука.\n');
+    await fsp.writeFile(path.join(dir, 'scenes/s1 (conflicted copy 2026-01-02).md'), theirs);
+    await s().openProject(dir);
+    await wait(30);
+    expect(s().syncConflicts.map((c) => c.original)).toEqual(['scenes/s1.md']);
+
+    await fsp.writeFile(path.join(dir, 'scenes/s2-LAPTOP.md'), 'x');
+    await s().syncFromDisk(['scenes/s2-LAPTOP.md']);
+    expect(s().syncConflicts).toHaveLength(2);
+    expect(s().toast).toMatch(/2/);
+
+    await s().resolveSyncConflict(s().syncConflicts[0]!, 'copy');
+    expect(s().draft?.text).toContain('Абзац с ноутбука.');
+    expect(await read(dir, 'scenes/s1.md')).toBe(theirs);
+    expect(s().syncConflicts.map((c) => c.path)).toEqual(['scenes/s2-LAPTOP.md']);
+    await s().resolveSyncConflict(s().syncConflicts[0]!, 'original');
+    expect(s().syncConflicts).toEqual([]);
+  });
+});

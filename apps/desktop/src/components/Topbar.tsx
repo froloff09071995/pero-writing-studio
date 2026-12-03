@@ -13,6 +13,7 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
   const project = useApp((s) => s.project)!;
   useApp((s) => s.rev);
   const ui = useApp((s) => s.ui);
+  const syncConflicts = useApp((s) => s.syncConflicts.length);
   const save = useApp((s) => s.save);
   const saveError = useApp((s) => s.saveError);
   const sceneId = useApp((s) => s.sceneId);
@@ -104,6 +105,16 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
           aria-label={t('top.export')}
         >
           ⤒
+        </button>
+        <button
+          className={`icon-btn ${styles.sync}`}
+          aria-pressed={ui.view === 'sync'}
+          onClick={() => void appStore.getState().setView('sync')}
+          title={syncConflicts ? t('sync.conflicts', { count: syncConflicts }) : t('top.sync')}
+          aria-label={syncConflicts ? t('sync.conflicts', { count: syncConflicts }) : t('top.sync')}
+          data-sync-button
+        >
+          ⇅{syncConflicts > 0 && <span className={styles.badge}>{syncConflicts}</span>}
         </button>
         <button
           className={`btn ${styles.claude}`}

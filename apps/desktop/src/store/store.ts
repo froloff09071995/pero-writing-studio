@@ -23,6 +23,10 @@ import {
   parseMd,
   saveProposal,
   scenePath,
+  type SyncConflict,
+  findSyncConflicts,
+  looksLikeConflict,
+  resolveSyncConflict,
 } from '@pero/core';
 import { createStore } from 'zustand/vanilla';
 import { t } from '../i18n';
@@ -38,8 +42,8 @@ export const MAP_PREFIX = 'map:';
 
 /** Виды центральной области (Ctrl+1…7). */
 export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline', 'overview'] as const;
-/** Виды вне переключателя: поиск (Ctrl+Shift+F) и подключение к Claude. */
-export const EXTRA_VIEWS = ['search', 'connect'] as const;
+/** Виды вне переключателя: поиск (Ctrl+Shift+F), подключение ИИ и синхронизация. */
+export const EXTRA_VIEWS = ['search', 'connect', 'sync'] as const;
 export type View = (typeof VIEWS)[number] | (typeof EXTRA_VIEWS)[number];
 export type ScenePatch = Partial<Omit<Scene, 'id' | 'text' | 'extra'>>;
 
@@ -82,6 +86,8 @@ export interface AppState {
   textEpoch: number;
   /** Меняется, когда файлы переводов изменились снаружи (например, их записал ИИ). */
   translationsRev: number;
+  /** Копии-конфликты облачной папки или Git, которые ждут решения автора. */
+  syncConflicts: SyncConflict[];
   save: SaveState;
   saveError?: string;
   conflict?: Conflict;
@@ -135,6 +141,10 @@ export interface AppActions {
   resolveComment(proposalId: string): Promise<void>;
   /** Файлы проекта изменились снаружи (пути относительно папки проекта). */
   syncFromDisk(paths: string[]): Promise<void>;
+  /** Найти копии-конфликты синхронизации заново. */
+  scanSyncConflicts(): Promise<void>;
+  /** Разобрать копию-конфликт: оставить текущий файл или взять копию. */
+  resolveSyncConflict(c: SyncConflict, keep: 'original' | 'copy'): Promise<void>;
 
   /** Название, цель по словам, шаблон структуры, автор, язык книги (null убирает). */
   updateMeta(patch: Parameters<Project['updateMeta']>[0]): Promise<void>;
@@ -294,8 +304,10 @@ export function createAppStore(deps: StoreDeps) {
         rev: get().rev + 1,
         ui: { ...get().ui, view: 'manuscript', characterId: undefined, worldId: undefined },
         stats: undefined,
+        syncConflicts: [],
       });
       void get().loadProposals();
+      void get().scanSyncConflicts();
       void get().loadStats();
       return project;
     };
@@ -304,6 +316,7 @@ export function createAppStore(deps: StoreDeps) {
       rev: 0,
       textEpoch: 0,
       translationsRev: 0,
+      syncConflicts: [],
       save: 'saved',
       issues: [],
       snapshots: [],
@@ -352,6 +365,7 @@ export function createAppStore(deps: StoreDeps) {
           snapshots: [],
           proposals: [],
           stats: undefined,
+          syncConflicts: [],
           save: 'saved',
         });
       },
@@ -573,6 +587,29 @@ export function createAppStore(deps: StoreDeps) {
         set((s) => ({ proposals: s.proposals.filter((x) => x.id !== proposalId) }));
       },
 
+      async scanSyncConflicts() {
+        const p = get().project;
+        if (!p) return;
+        const before = get().syncConflicts.length;
+        const list = await findSyncConflicts(p.fs).catch(() => []);
+        if (get().project !== p) return;
+        set({ syncConflicts: list });
+        if (list.length > before) get().showToast(t('sync.toast', { count: list.length }));
+      },
+
+      async resolveSyncConflict(c, keep) {
+        const p = get().project;
+        if (!p) return;
+        await get().flush();
+        await resolveSyncConflict(p, c, keep);
+        const id = get().sceneId;
+        if (id && c.original === scenePath(id)) onCurrentSceneChanged(p, id);
+        if (c.original.startsWith('translations/')) set((s) => ({ translationsRev: s.translationsRev + 1 }));
+        bump();
+        set((s) => ({ syncConflicts: s.syncConflicts.filter((x) => x.path !== c.path) }));
+        await get().scanSyncConflicts();
+      },
+
       syncFromDisk(paths) {
         const run = async (): Promise<void> => {
           const p = get().project;
@@ -580,7 +617,12 @@ export function createAppStore(deps: StoreDeps) {
           let changed = false;
           let proposals = false;
           let translations = false;
+          let conflicts = false;
           for (const path of [...new Set(paths)]) {
+            if (looksLikeConflict(path)) {
+              conflicts = true;
+              continue;
+            }
             if (path.startsWith('translations/')) {
               translations = true;
               continue;
@@ -599,6 +641,7 @@ export function createAppStore(deps: StoreDeps) {
           if (changed) bump();
           if (translations) set((s) => ({ translationsRev: s.translationsRev + 1 }));
           if (proposals) await get().loadProposals();
+          if (conflicts) await get().scanSyncConflicts();
         };
         syncing = syncing.then(run, run);
         return syncing;

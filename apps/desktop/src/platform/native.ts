@@ -223,3 +223,47 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return false;
   }
 }
+
+// ---------- Синхронизация через Git ----------
+
+export interface GitStatus {
+  installed: boolean;
+  repo: boolean;
+  branch?: string | null;
+  remote?: string | null;
+  changes: number;
+  ahead: number;
+  behind: number;
+}
+
+export interface GitSyncResult {
+  committed: boolean;
+  pulled: boolean;
+  pushed: boolean;
+  /** Файлы, правленные на двух устройствах: чужая версия лежит рядом копией. */
+  conflicts: string[];
+}
+
+const NO_GIT: GitStatus = { installed: false, repo: false, changes: 0, ahead: 0, behind: 0 };
+
+/** Состояние Git в папке проекта; без Tauri или без git — «не установлен». */
+export async function gitStatus(root: string): Promise<GitStatus> {
+  try {
+    return await invoke<GitStatus>('git_status', { root });
+  } catch {
+    return NO_GIT;
+  }
+}
+
+export function gitInit(root: string): Promise<GitStatus> {
+  return invoke<GitStatus>('git_init', { root });
+}
+
+export function gitSetRemote(root: string, url: string): Promise<GitStatus> {
+  return invoke<GitStatus>('git_set_remote', { root, url });
+}
+
+/** Записать изменения, получить чужие и отправить свои (вход — через менеджер учётных данных git). */
+export function gitSync(root: string, message: string): Promise<GitSyncResult> {
+  return invoke<GitSyncResult>('git_sync', { root, message });
+}

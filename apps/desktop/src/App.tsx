@@ -24,6 +24,7 @@ import { BoardView } from './views/BoardView';
 import { CharactersView } from './views/CharactersView';
 import { GridView } from './views/GridView';
 import { ConnectView } from './views/ConnectView';
+import { SyncView } from './views/SyncView';
 import { OverviewView } from './views/OverviewView';
 import { SearchView } from './views/SearchView';
 import { TimelineView } from './views/TimelineView';
@@ -182,6 +183,8 @@ function CurrentView({ view }: { view: View }) {
       return <SearchView />;
     case 'connect':
       return <ConnectView />;
+    case 'sync':
+      return <SyncView />;
     default:
       return null;
   }

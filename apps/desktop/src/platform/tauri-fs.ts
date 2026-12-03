@@ -58,7 +58,7 @@ export class TauriFsAdapter implements FsAdapter {
   }
 
   private async entries(dir: string): Promise<fs.DirEntry[]> {
-    const path = this.abs(dir);
+    const path = dir === '' ? this.root : this.abs(dir);
     if (!(await fs.exists(path))) return [];
     return fs.readDir(path);
   }

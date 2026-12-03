@@ -9,9 +9,9 @@ export interface FsAdapter {
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
-  /** Имена файлов (не папок) в папке. Нет папки — пустой список. */
+  /** Имена файлов (не папок) в папке; `''` — корень проекта. Нет папки — пустой список. */
   listFiles(dir: string): Promise<string[]>;
-  /** Имена подпапок. Нет папки — пустой список. */
+  /** Имена подпапок; `''` — корень проекта. Нет папки — пустой список. */
   listDirs(dir: string): Promise<string[]>;
   /** Создаёт папку вместе с родителями. */
   mkdir(dir: string): Promise<void>;

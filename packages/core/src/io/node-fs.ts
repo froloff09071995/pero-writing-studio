@@ -93,7 +93,9 @@ export class NodeFsAdapter implements FsAdapter {
 
   private async list(dir: string, pick: (d: import('node:fs').Dirent) => boolean): Promise<string[]> {
     try {
-      const entries = await fsp.readdir(await this.resolve(dir), { withFileTypes: true });
+      const entries = await fsp.readdir(dir === '' ? this.root : await this.resolve(dir), {
+        withFileTypes: true,
+      });
       return entries.filter(pick).map((d) => d.name);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
