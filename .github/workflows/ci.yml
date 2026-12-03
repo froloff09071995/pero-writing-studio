@@ -180,8 +180,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "ndk;$NDK_VERSION" "build-tools;36.0.0"
+      # Android SDK уже есть в образе ubuntu-latest (ANDROID_HOME); доставляем NDK и build-tools.
+      - name: Android NDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses > /dev/null || true
+          "$sdk" --install "ndk;$NDK_VERSION" "build-tools;36.0.0" > /dev/null
+          ls "$ANDROID_HOME/ndk/$NDK_VERSION" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
