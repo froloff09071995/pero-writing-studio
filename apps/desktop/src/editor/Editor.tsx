@@ -1,4 +1,4 @@
-import { countWords } from '@pero/core';
+import { addTranslationLanguage, countWords, translationLanguages } from '@pero/core';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
@@ -39,6 +39,33 @@ const theme = EditorView.theme({
 });
 
 /** Редактор текста текущей сцены. Пересоздаётся при смене сцены или замене текста извне. */
+/** Кнопка параллельного перевода: открывает перевод сцены рядом с текстом. */
+function TranslationToggle() {
+  const open = useApp((s) => s.ui.translation);
+  const toggle = async () => {
+    const s = appStore.getState();
+    const p = s.project;
+    if (!p) return;
+    if (open) return s.setUi({ translation: undefined });
+    let langs = translationLanguages(p);
+    if (langs.length === 0) {
+      const own = (p.meta.settings.language || 'ru').toLowerCase();
+      langs = await addTranslationLanguage(p, own.startsWith('en') ? 'ru' : 'en');
+    }
+    s.setUi({ translation: langs[0] });
+  };
+  return (
+    <button
+      className={`btn btn-small ${styles.trToggle}`}
+      aria-pressed={!!open}
+      onClick={() => void toggle()}
+      data-tr-toggle
+    >
+      {t('tr.toggle')}
+    </button>
+  );
+}
+
 export function Editor() {
   const sceneId = useApp((s) => s.sceneId);
   const epoch = useApp((s) => s.textEpoch);
@@ -129,6 +156,7 @@ function EditorInner() {
         {metrics && metrics.words > 0 && (
           <span>{t('editor.readability', { value: Math.round(metrics.readability) })}</span>
         )}
+        <TranslationToggle />
       </div>
     </div>
   );

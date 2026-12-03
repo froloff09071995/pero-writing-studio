@@ -80,6 +80,8 @@ describe('MCP: инструменты чтения', () => {
         'get_plot_grid',
         'get_structure',
         'get_timeline',
+        'get_translation',
+        'get_translation_status',
         'list_characters',
         'list_world',
         'get_world_entry',
@@ -207,11 +209,17 @@ describe('MCP: ресурсы и промпты', () => {
     await expect(client.readResource({ uri: 'pero://scene/nope' })).rejects.toThrow();
   });
 
-  it('четыре промпта', async () => {
+  it('пять промптов', async () => {
     const client = await connect({ projects: [EXAMPLE] });
     const { prompts } = await client.listPrompts();
     expect(prompts.map((p) => p.name).sort()).toEqual(
-      ['character_voice_check', 'continue_scene', 'continuity_check', 'review_scene'].sort(),
+      [
+        'character_voice_check',
+        'continue_scene',
+        'continuity_check',
+        'review_scene',
+        'translate_scene',
+      ].sort(),
     );
     const p = await client.getPrompt({ name: 'review_scene', arguments: { sceneId: 's3' } });
     expect((p.messages[0]!.content as { text: string }).text).toContain('s3');

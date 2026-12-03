@@ -6,6 +6,8 @@ import { Inspector } from './components/Inspector';
 import { Topbar } from './components/Topbar';
 import { Welcome } from './components/Welcome';
 import { Editor } from './editor/Editor';
+import editorStyles from './editor/Editor.module.css';
+import { TranslationPane } from './editor/TranslationPane';
 import { Toast } from './components/Toast';
 import { t, useLang } from './i18n';
 import {
@@ -129,6 +131,11 @@ export function App() {
         <main className={styles.center}>
           {!manuscript ? (
             <CurrentView view={ui.view} />
+          ) : hasScene && ui.translation && !ui.focus ? (
+            <div className={editorStyles.split}>
+              <Editor />
+              <TranslationPane lang={ui.translation} />
+            </div>
           ) : hasScene ? (
             <Editor />
           ) : (

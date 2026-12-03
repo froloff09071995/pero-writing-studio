@@ -1,5 +1,13 @@
-import { EXPORT_FORMATS, type ExportFormat, exportProject, projectAuthor } from '@pero/core';
-import { useState } from 'react';
+import {
+  EXPORT_FORMATS,
+  type ExportFormat,
+  exportProject,
+  loadTranslations,
+  projectAuthor,
+  translationLanguages,
+  translationStatus,
+} from '@pero/core';
+import { useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { saveExportFile } from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
@@ -15,6 +23,23 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [sceneTitles, setSceneTitles] = useState(false);
   const [author, setAuthor] = useState(() => projectAuthor(project) ?? '');
+  /** Язык выгрузки: пусто — оригинал, иначе язык перевода. */
+  const [lang, setLang] = useState('');
+  const [missing, setMissing] = useState(0);
+  const languages = translationLanguages(project);
+  const ownLang = (project.meta.settings.language || 'ru').toUpperCase();
+
+  useEffect(() => {
+    setMissing(0);
+    if (!lang) return;
+    let alive = true;
+    void translationStatus(project, lang).then((st) => {
+      if (alive) setMissing(st.missing);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [project, lang]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -34,8 +59,15 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
       const a = author.trim();
       // Автор запоминается в проекте, чтобы не вводить его при каждой выгрузке.
       if (a !== (projectAuthor(project) ?? '')) await appStore.getState().updateMeta({ author: a || null });
-      const r = exportProject(project, format, { ids: whole ? [] : [...picked], sceneTitles, author: a });
-      const name = `${project.meta.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'book'}.${r.ext}`;
+      const translation = lang ? { lang, scenes: await loadTranslations(project, lang) } : undefined;
+      const r = exportProject(project, format, {
+        ids: whole ? [] : [...picked],
+        sceneTitles,
+        author: a,
+        ...(translation ? { translation } : {}),
+      });
+      const suffix = lang ? ` (${lang.toUpperCase()})` : '';
+      const name = `${project.meta.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'book'}${suffix}.${r.ext}`;
       const path = await saveExportFile(t('export.save'), name, r.ext, format.toUpperCase(), r.data);
       if (path) {
         appStore.getState().showToast(t('export.done', { path, n: r.scenes }));
@@ -74,6 +106,22 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
           </label>
         ))}
       </fieldset>
+      {languages.length > 0 && (
+        <div className={x.formRow}>
+          <label>
+            {t('export.language')}
+            <select value={lang} onChange={(e) => setLang(e.target.value)} data-export-lang>
+              <option value="">{t('export.original', { lang: ownLang })}</option>
+              {languages.map((l) => (
+                <option key={l} value={l}>
+                  {t('export.translationOpt', { lang: l.toUpperCase() })}
+                </option>
+              ))}
+            </select>
+          </label>
+          {lang && missing > 0 && <p className={styles.muted}>{t('export.untranslated', { n: missing })}</p>}
+        </div>
+      )}
       {(format === 'fb2' || format === 'epub' || format === 'docx') && (
         <div className={x.formRow}>
           <label>

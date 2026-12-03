@@ -62,6 +62,29 @@ export function registerPrompts(server: McpServer, registry: ProjectRegistry): v
   );
 
   server.registerPrompt(
+    'translate_scene',
+    {
+      description: 'Перевод сцены на другой язык с сохранением голоса автора',
+      argsSchema: {
+        ...projectArg,
+        sceneId: z.string().describe('ID сцены'),
+        lang: z.string().describe('Код языка перевода, например en'),
+      },
+    },
+    (a: { sceneId: string; lang: string; project?: string }) =>
+      user(
+        `Переведи сцену ${a.sceneId}${inProject(a)} на язык «${a.lang}».\n` +
+          `1. Прочитай оригинал (read_scene) и уже готовый перевод, если он есть (get_translation).\n` +
+          `2. Чтобы имена и термины звучали одинаково во всей книге, посмотри переводы соседних сцен ` +
+          `(get_translation_status, get_translation) и профили персонажей (get_character).\n` +
+          `3. Сохрани абзацы, курсив и жирный (Markdown), ритм и голос автора; диалоги оформи по правилам ` +
+          `языка перевода. Не сокращай и не добавляй.\n` +
+          `4. Запиши результат через set_translation (с переведённым названием сцены). ` +
+          `Если инструмент недоступен — выведи перевод в ответе.`,
+      ),
+  );
+
+  server.registerPrompt(
     'continuity_check',
     { description: 'Проверка связности истории: персонажи, арки, даты', argsSchema: { ...projectArg } },
     (a: { project?: string }) =>

@@ -56,6 +56,7 @@ const WRITE_TOOLS = [
   'create_volume',
   'move_scene',
   'propose_edit',
+  'set_translation',
   'update_scene_meta',
   'upsert_character',
   'upsert_world_entry',
@@ -272,5 +273,34 @@ describe('автор предложений', () => {
     expect(clientAuthor('  ')).toBe('claude');
     expect(clientAuthor('LM Studio')).toBe('LM Studio');
     expect(clientAuthor('x'.repeat(100))).toHaveLength(40);
+  });
+});
+
+describe('MCP: перевод', () => {
+  it('set_translation пишет перевод и добавляет язык; get_translation и статус его видят', async () => {
+    const { fs, call } = await setup();
+    const before = await fs.readText('scenes/s1.md');
+    const r = await call('set_translation', {
+      sceneId: 's1',
+      lang: 'EN',
+      title: 'Night',
+      text: 'The light went out.',
+    });
+    expect(r).toMatchObject({ sceneId: 's1', lang: 'en', title: 'Night' });
+    expect(await fs.readText('scenes/s1.md')).toBe(before);
+    const t = await call('get_translation', { sceneId: 's1', lang: 'en' });
+    expect(t).toMatchObject({ state: 'done', title: 'Night', text: 'The light went out.' });
+    const st = await call('get_translation_status', { lang: 'en' });
+    expect(st.languages).toEqual(['en']);
+    expect(st.done).toBe(1);
+    expect(st.scenes.map((s: { sceneId: string }) => s.sceneId)).not.toContain('s1');
+    await expect(call('set_translation', { sceneId: 'nope', lang: 'en', text: 'x' })).rejects.toThrow(
+      /не найдена/,
+    );
+    await expect(call('set_translation', { sceneId: 's1', lang: 'ru', text: 'x' })).rejects.toThrow(
+      /язык самой книги/,
+    );
+    const log = await readMcpLog(fs);
+    expect(log.filter((e) => e.tool === 'set_translation').map((e) => e.ok)).toEqual([true, false, false]);
   });
 });

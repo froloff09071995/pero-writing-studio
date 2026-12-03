@@ -64,6 +64,8 @@ export interface UiState {
   mapPin?: string;
   /** Последний поисковый запрос (сохраняется при переключении видов). */
   searchQuery?: string;
+  /** Язык перевода, открытого рядом с текстом сцены (параллельный перевод). */
+  translation?: string;
 }
 
 export interface AppState {
@@ -78,6 +80,8 @@ export interface AppState {
   draft?: Scene;
   /** Меняется, когда текст сцены заменён не из редактора (восстановление, «взять с диска»). */
   textEpoch: number;
+  /** Меняется, когда файлы переводов изменились снаружи (например, их записал ИИ). */
+  translationsRev: number;
   save: SaveState;
   saveError?: string;
   conflict?: Conflict;
@@ -299,6 +303,7 @@ export function createAppStore(deps: StoreDeps) {
     return {
       rev: 0,
       textEpoch: 0,
+      translationsRev: 0,
       save: 'saved',
       issues: [],
       snapshots: [],
@@ -574,7 +579,12 @@ export function createAppStore(deps: StoreDeps) {
           if (!p) return;
           let changed = false;
           let proposals = false;
+          let translations = false;
           for (const path of [...new Set(paths)]) {
+            if (path.startsWith('translations/')) {
+              translations = true;
+              continue;
+            }
             if (path.startsWith('.pero/proposals/')) {
               proposals = true;
               continue;
@@ -587,6 +597,7 @@ export function createAppStore(deps: StoreDeps) {
             if (id && path === scenePath(id)) onCurrentSceneChanged(p, id);
           }
           if (changed) bump();
+          if (translations) set((s) => ({ translationsRev: s.translationsRev + 1 }));
           if (proposals) await get().loadProposals();
         };
         syncing = syncing.then(run, run);

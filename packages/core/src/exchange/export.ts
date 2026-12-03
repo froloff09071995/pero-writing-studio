@@ -40,6 +40,18 @@ export interface ExportOptions {
   now?: Date;
   /** Автор для метаданных FB2. По умолчанию — `settings.author` проекта. */
   author?: string;
+  /**
+   * Выгрузить перевод: тексты и названия сцен на другом языке (см. `loadTranslations`).
+   * Сцены без перевода выгружаются в оригинале.
+   */
+  translation?: ExportTranslation;
+}
+
+export interface ExportTranslation {
+  lang: string;
+  scenes: ReadonlyMap<string, { title?: string; text: string }>;
+  /** Название книги в переводе. */
+  title?: string;
 }
 
 export interface ExportResult {
@@ -52,7 +64,7 @@ export interface ExportResult {
 }
 
 /** Рукопись (или её часть) в порядке структуры проекта. */
-export function collectBook(project: Project, ids?: string[]): ExportBook {
+export function collectBook(project: Project, ids?: string[], translation?: ExportTranslation): ExportBook {
   const pick = ids && ids.length ? new Set(ids) : undefined;
   const volumes: ExportVolume[] = [];
   for (const v of project.meta.volumes) {
@@ -63,13 +75,18 @@ export function collectBook(project: Project, ids?: string[]): ExportBook {
       for (const id of c.scenes) {
         const s = project.scenes.get(id);
         if (!s || (!whole && !pick!.has(id))) continue;
-        scenes.push({ id, title: s.title, text: s.text });
+        const tr = translation?.scenes.get(id);
+        scenes.push({ id, title: tr?.title || s.title, text: tr ? tr.text : s.text });
       }
       if (scenes.length) chapters.push({ id: c.id, title: c.title, scenes });
     }
     if (chapters.length) volumes.push({ id: v.id, title: v.title, chapters });
   }
-  return { title: project.meta.title, language: project.meta.settings.language || 'ru', volumes };
+  return {
+    title: translation?.title || project.meta.title,
+    language: translation?.lang || project.meta.settings.language || 'ru',
+    volumes,
+  };
 }
 
 // ---------- Разметка внутри абзаца ----------
@@ -454,7 +471,7 @@ export function exportProject(
   format: ExportFormat,
   opts: ExportOptions = {},
 ): ExportResult {
-  const book = collectBook(project, opts.ids);
+  const book = collectBook(project, opts.ids, opts.translation);
   opts = { ...opts, author: opts.author?.trim() || projectAuthor(project) };
   const scenes = book.volumes.reduce((n, v) => n + v.chapters.reduce((m, c) => m + c.scenes.length, 0), 0);
   const enc = new TextEncoder();

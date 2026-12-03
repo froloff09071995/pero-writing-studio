@@ -37,6 +37,7 @@ export * from './exchange/zip.js';
 export * from './exchange/import.js';
 export * from './exchange/export.js';
 export * from './exchange/fb2.js';
+export * from './io/translations.js';
 export * from './exchange/claude.js';
 export * from './exchange/mcp-clients.js';
 export { deepEqual } from './util/equal.js';

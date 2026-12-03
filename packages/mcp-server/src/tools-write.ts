@@ -13,7 +13,10 @@ import {
   WORLD_TYPES,
   type WorldEntry,
   appendMcpLog,
+  addTranslationLanguage,
   createComment,
+  translationLanguages,
+  writeTranslation,
   createEditProposal,
   getTemplate,
   saveProposal,
@@ -237,6 +240,31 @@ export function registerWriteTools(server: McpServer, registry: ProjectRegistry,
         edits: proposal.edits.map((e) => ({ id: e.id, from: e.from, before: e.before, after: e.after })),
         note: 'Предложение ждёт решения автора в приложении; текст сцены не изменён.',
       };
+    },
+  );
+
+  tool(
+    'set_translation',
+    'Записывает перевод сцены на другой язык (параллельный перевод). Оригинал не меняется; ' +
+      'прежняя версия перевода сохраняется в истории. Язык добавляется в список переводов проекта. ' +
+      'Переводи сцену целиком, сохраняя абзацы, разметку Markdown и оформление диалогов, принятое в языке перевода.',
+    {
+      sceneId: z.string(),
+      lang: z.string().describe('Код языка перевода, например en'),
+      text: z.string().min(1).describe('Полный текст перевода сцены'),
+      title: z.string().optional().describe('Название сцены в переводе'),
+    },
+    async (_h, p, a) => {
+      await p.reloadPath(scenePath(a.sceneId));
+      const lang = a.lang.trim().toLowerCase();
+      if (!translationLanguages(p).includes(lang)) await addTranslationLanguage(p, lang);
+      const t = await writeTranslation(p, {
+        sceneId: a.sceneId,
+        lang,
+        text: a.text,
+        ...(a.title ? { title: a.title } : {}),
+      });
+      return { sceneId: t.sceneId, lang: t.lang, title: t.title, chars: t.text.length };
     },
   );
 

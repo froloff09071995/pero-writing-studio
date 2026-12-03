@@ -20,6 +20,10 @@ import {
   plotGrid,
   search,
   timeline,
+  readTranslation,
+  translationLanguages,
+  translationState,
+  translationStatus,
 } from '@pero/core';
 import { z } from 'zod';
 import { characterProfile, fail, json, sceneMeta, slice, structureOf, worldProfile } from './format.js';
@@ -247,6 +251,46 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
           tagged: pick(c.cells, (x) => x === 'tagged'),
           mentioned: pick(c.cells, (x) => x === 'mentioned'),
         })),
+      });
+    },
+  );
+
+  tool(
+    'get_translation',
+    'Перевод сцены на другой язык (параллельный перевод): название, текст и состояние — ' +
+      'missing (нет), stale (оригинал правили после перевода), done. Оригинал читай через read_scene.',
+    { sceneId: z.string(), lang: z.string().describe('Код языка перевода, например en') },
+    async (h, a) => {
+      const p = await h.get();
+      const s = p.getScene(a.sceneId);
+      if (!s) return fail(`Сцена ${a.sceneId} не найдена`);
+      const t = await readTranslation(p.fs, a.lang, a.sceneId);
+      return json({
+        sceneId: a.sceneId,
+        lang: a.lang,
+        state: translationState(s.text, t),
+        title: t?.title,
+        text: t?.text,
+        updated: t?.updated,
+      });
+    },
+  );
+
+  tool(
+    'get_translation_status',
+    'Состояние перевода всех сцен на язык (в порядке рукописи) и список языков перевода проекта.',
+    { lang: z.string().describe('Код языка перевода, например en') },
+    async (h, a) => {
+      const p = await h.get();
+      const st = await translationStatus(p, a.lang);
+      return json({
+        languages: translationLanguages(p),
+        bookLanguage: p.meta.settings.language || 'ru',
+        lang: st.lang,
+        done: st.done,
+        stale: st.stale,
+        missing: st.missing,
+        scenes: st.items.filter((i) => i.state !== 'done'),
       });
     },
   );
