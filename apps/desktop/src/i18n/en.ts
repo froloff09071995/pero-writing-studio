@@ -372,6 +372,9 @@ export const en: Record<MessageKey, string> = {
   'overview.scenesTotal': 'Scenes in the manuscript: {n}',
   'overview.ribbon': 'Manuscript ribbon',
   'overview.template': 'Structure template',
+  'overview.bookLanguage': 'Book language',
+  'lang.ru': 'Russian',
+  'lang.en': 'English',
   'overview.noTemplate': 'No template',
   'overview.ribbonHint':
     'Scenes run left to right; width is the word count (empty ones use the planned length, hatched). Above: where the beats belong by the template; below: where the scenes with those beats are. Deviations over {n} % are highlighted.',

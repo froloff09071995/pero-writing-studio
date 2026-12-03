@@ -153,3 +153,17 @@ describe('FB2: экспорт', () => {
     expect(balanced(xml)).toBe(true);
   });
 });
+
+describe('настройки книги: автор и язык', () => {
+  it('сохраняются в project.json; пустой автор убирается; неверный код языка — ошибка', async () => {
+    const { fs } = await exampleCopy();
+    const p = await Project.open(fs);
+    await p.updateMeta({ author: '  Анна Ветрова ', language: 'EN' });
+    const again = await Project.open(fs);
+    expect(again.meta.settings.author).toBe('Анна Ветрова');
+    expect(again.meta.settings.language).toBe('en');
+    await again.updateMeta({ author: '' });
+    expect(again.meta.settings.author).toBeUndefined();
+    await expect(again.updateMeta({ language: 'русский' })).rejects.toThrow(/язык/);
+  });
+});

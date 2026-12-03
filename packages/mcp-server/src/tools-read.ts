@@ -12,6 +12,7 @@ import {
   STRUCTURE_TEMPLATES,
   checkText,
   getRule,
+  rulesFor,
   resolveRuleSettings,
   sceneMetrics,
   continuityReport,
@@ -297,14 +298,17 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
         text = s.text;
       }
       const settings = resolveRuleSettings(p.meta.settings.rules);
-      const issues = checkText(text, settings).filter((i) => !a.rules || a.rules.includes(i.ruleId));
+      const language = p.meta.settings.language;
+      const issues = checkText(text, settings, rulesFor(language)).filter(
+        (i) => !a.rules || a.rules.includes(i.ruleId),
+      );
       return json({
         sceneId: a.sceneId,
-        metrics: sceneMetrics(text),
+        metrics: sceneMetrics(text, language),
         count: issues.length,
         issues: issues.map((i) => ({
           ruleId: i.ruleId,
-          title: getRule(i.ruleId)?.title,
+          title: getRule(i.ruleId, language)?.title,
           severity: i.severity,
           from: i.from,
           to: i.to,

@@ -12,6 +12,7 @@ export function RulesTab() {
   const highlight = useApp((s) => s.ui.highlight);
   const fresh = useApp((s) => s.issuesText !== undefined && s.issuesText === s.draft?.text);
   const text = useApp((s) => s.issuesText ?? '');
+  const language = useApp((s) => s.project?.meta.settings.language);
   const [open, setOpen] = useState<string>();
 
   const fixable = issues.filter((i) => i.replacement !== undefined);
@@ -45,7 +46,7 @@ export function RulesTab() {
 
       <ul className={styles.issues}>
         {issues.map((i) => {
-          const rule = getRule(i.ruleId);
+          const rule = getRule(i.ruleId, language);
           const key = `${i.ruleId}:${i.from}`;
           const fragment = text.slice(i.from, i.to);
           return (

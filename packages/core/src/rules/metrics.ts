@@ -11,7 +11,7 @@ export interface SceneMetrics {
   /** Доля слов в репликах (0…1). */
   dialogueShare: number;
   /**
-   * Индекс читаемости Флеша, адаптированный для русского языка (формула Оборневой):
+   * Индекс читаемости Флеша; для русского — адаптация (формула Оборневой):
    * 206,835 − 1,3 × (слов в предложении) − 60,1 × (слогов в слове).
    * Чем выше, тем легче текст: 80–100 — очень легко, 50–80 — художественная проза, ниже 30 — трудно.
    */
@@ -38,10 +38,26 @@ function dialogueWords(text: string): number {
   return n;
 }
 
-export function sceneMetrics(text: string): SceneMetrics {
+/** Слова внутри кавычек “…” или "…" — реплики в английской прозе. */
+function quotedWords(text: string): number {
+  let n = 0;
+  for (const m of text.matchAll(/“([^”]*)”|"([^"]*)"/g)) n += words(m[1] ?? m[2] ?? '').length;
+  return n;
+}
+
+/** Слоги английского слова: группы гласных, без немого e на конце (cake, smile), минимум один. */
+export function syllablesEn(word: string): number {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) return 0;
+  const groups = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, '').match(/[aeiouy]+/g);
+  return Math.max(1, groups ? groups.length : 0);
+}
+
+export function sceneMetrics(text: string, language = 'ru'): SceneMetrics {
+  const en = language.toLowerCase().startsWith('en');
   const ws = words(text).filter((w) => /\p{L}/u.test(w.text));
   const sents = sentences(text).length;
-  const syl = ws.reduce((s, w) => s + Math.max(1, syllables(w.text)), 0);
+  const syl = ws.reduce((s, w) => s + Math.max(1, en ? syllablesEn(w.text) : syllables(w.text)), 0);
   const asl = sents ? ws.length / sents : 0;
   const asw = ws.length ? syl / ws.length : 0;
   return {
@@ -50,7 +66,10 @@ export function sceneMetrics(text: string): SceneMetrics {
     paragraphs: paragraphs(text).length,
     avgSentenceWords: round(asl),
     avgWordSyllables: round(asw, 2),
-    dialogueShare: ws.length ? round(dialogueWords(text) / ws.length, 2) : 0,
-    readability: ws.length ? round(206.835 - 1.3 * asl - 60.1 * asw) : 0,
+    dialogueShare: ws.length ? round((en ? quotedWords(text) : dialogueWords(text)) / ws.length, 2) : 0,
+    // Для английского — исходная формула Флеша.
+    readability: ws.length
+      ? round(en ? 206.835 - 1.015 * asl - 84.6 * asw : 206.835 - 1.3 * asl - 60.1 * asw)
+      : 0,
   };
 }

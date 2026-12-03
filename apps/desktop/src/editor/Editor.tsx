@@ -53,10 +53,12 @@ function EditorInner() {
   const text = useApp((s) => s.draft?.text ?? '');
   const metrics = useApp((s) => s.metrics);
   const [selWords, setSelWords] = useState(0);
+  // Язык текста книги: проверка орфографии в WebView и правила письма.
+  const language = useApp((s) => s.project?.meta.settings.language || 'ru');
 
   useEffect(() => {
     const app = appStore.getState();
-    const settings = () => appStore.getState().project?.meta.settings.rules;
+    const settings = () => appStore.getState().project?.meta.settings;
     const client = new RulesClient((r) => {
       appStore.getState().setIssues(r.text, r.issues, r.metrics);
       const v = viewRef.current;
@@ -79,7 +81,7 @@ function EditorInner() {
           EditorView.contentAttributes.of({
             'aria-label': t('editor.label'),
             spellcheck: 'true',
-            lang: 'ru',
+            lang: language,
           }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
@@ -104,7 +106,8 @@ function EditorInner() {
       view.destroy();
       viewRef.current = undefined;
     };
-  }, []);
+    // Смена языка книги пересоздаёт редактор: другой язык проверки орфографии и правил.
+  }, [language]);
 
   // Переключатель подсветки.
   useEffect(() => {

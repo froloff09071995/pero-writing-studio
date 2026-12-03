@@ -1,5 +1,7 @@
 import {
   BEAT_TOLERANCE,
+  RULE_LANGUAGES,
+  type RuleLanguage,
   SCENE_STATUSES,
   STRUCTURE_TEMPLATES,
   continuityReport,
@@ -17,6 +19,28 @@ import styles from './Views.module.css';
 import { Warnings } from './Warnings';
 
 const DAYS = 30;
+
+/** Язык текста книги: от него зависят правила письма, типографика и метаданные экспорта. */
+function BookLanguage() {
+  const language = useApp((s) => s.project?.meta.settings.language || 'ru');
+  return (
+    <label className={o.setting}>
+      <span>{t('overview.bookLanguage')}</span>
+      <select
+        value={RULE_LANGUAGES.includes(language as RuleLanguage) ? language : ''}
+        onChange={(e) => void appStore.getState().updateMeta({ language: e.target.value })}
+        data-book-language
+      >
+        {!RULE_LANGUAGES.includes(language as RuleLanguage) && <option value="">{language}</option>}
+        {RULE_LANGUAGES.map((l) => (
+          <option key={l} value={l}>
+            {t(`lang.${l}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function TargetInput({ value }: { value?: number }) {
   const [text, setText] = useState(value ? String(value) : '');
@@ -311,6 +335,7 @@ export function OverviewView() {
     <div className={styles.view}>
       <div className={styles.head}>
         <h2>{t('view.overview')}</h2>
+        <BookLanguage />
         <TargetInput {...(ov.wordTarget ? { value: ov.wordTarget } : {})} />
       </div>
       <div className={o.cards}>

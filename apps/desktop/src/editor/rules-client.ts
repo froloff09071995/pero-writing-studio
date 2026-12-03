@@ -1,12 +1,25 @@
-import { type RuleIssue, type SceneMetrics, checkText, resolveRuleSettings, sceneMetrics } from '@pero/core';
+import {
+  type RuleIssue,
+  type SceneMetrics,
+  checkText,
+  resolveRuleSettings,
+  rulesFor,
+  sceneMetrics,
+} from '@pero/core';
 
 /** Проверка запускается через 500 мс после паузы ввода. */
 export const CHECK_DELAY_MS = 500;
 
+/** Настройки проекта, нужные проверке: правила и язык текста. */
+export interface CheckSettings {
+  rules?: unknown;
+  language?: string;
+}
+
 export interface CheckRequest {
   id: number;
   text: string;
-  settings: unknown;
+  settings: CheckSettings | undefined;
 }
 
 export interface CheckResponse {
@@ -17,6 +30,18 @@ export interface CheckResponse {
 }
 
 type Listener = (r: CheckResponse) => void;
+
+/** Проверка текста правилами языка книги (общая для потока и основного окна). */
+export function runCheck(
+  text: string,
+  settings: CheckSettings | undefined,
+): Omit<CheckResponse, 'id' | 'text'> {
+  const language = settings?.language || 'ru';
+  return {
+    issues: checkText(text, resolveRuleSettings(settings?.rules), rulesFor(language)),
+    metrics: sceneMetrics(text, language),
+  };
+}
 
 /**
  * Клиент фоновой проверки: откладывает запрос, отправляет только последний текст
@@ -38,18 +63,12 @@ export class RulesClient {
     }
   }
 
-  request(text: string, settings: unknown, immediate = false): void {
+  request(text: string, settings: CheckSettings | undefined, immediate = false): void {
     if (this.timer) clearTimeout(this.timer);
     const run = (): void => {
       const req: CheckRequest = { id: ++this.lastId, text, settings };
       if (this.worker) this.worker.postMessage(req);
-      else
-        this.onResult({
-          id: req.id,
-          text,
-          issues: checkText(text, resolveRuleSettings(settings)),
-          metrics: sceneMetrics(text),
-        });
+      else this.onResult({ id: req.id, text, ...runCheck(text, settings) });
     };
     if (immediate) run();
     else this.timer = setTimeout(run, CHECK_DELAY_MS);
