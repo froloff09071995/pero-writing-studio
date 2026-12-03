@@ -388,7 +388,19 @@ export class Project {
     title?: string;
     wordTarget?: number | null;
     structureTemplate?: string | null;
+    /** Автор книги для метаданных экспорта (FB2, EPUB). */
+    author?: string | null;
+    /** Язык текста книги (`ru`, `en`): правила письма, типографика, экспорт. */
+    language?: string;
   }): Promise<void> {
+    if (patch.author === null || (patch.author !== undefined && !patch.author.trim())) {
+      delete this.meta.settings.author;
+    } else if (patch.author !== undefined) this.meta.settings.author = patch.author.trim();
+    if (patch.language !== undefined) {
+      const lang = patch.language.trim().toLowerCase();
+      if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(lang)) throw new ProjectError('Неверный код языка');
+      this.meta.settings.language = lang;
+    }
     if (patch.title !== undefined) {
       const title = patch.title.trim();
       if (!title) throw new ProjectError('Название проекта не может быть пустым');

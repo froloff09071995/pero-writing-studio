@@ -1,8 +1,9 @@
 import type { Project } from '../io/project.js';
+import { exportFb2 } from './fb2.js';
 import { writeZip } from './zip.js';
 
-export type ExportFormat = 'md' | 'txt' | 'docx' | 'epub';
-export const EXPORT_FORMATS: readonly ExportFormat[] = ['md', 'txt', 'docx', 'epub'];
+export type ExportFormat = 'md' | 'txt' | 'docx' | 'epub' | 'fb2';
+export const EXPORT_FORMATS: readonly ExportFormat[] = ['md', 'txt', 'docx', 'epub', 'fb2'];
 
 export interface ExportScene {
   id: string;
@@ -35,8 +36,10 @@ export interface ExportOptions {
   sceneTitles?: boolean;
   /** Заголовки томов. По умолчанию — только если в выгрузке больше одного тома. */
   volumeTitles?: boolean;
-  /** Время для метаданных EPUB (`dcterms:modified`). */
+  /** Время для метаданных EPUB (`dcterms:modified`) и FB2. */
   now?: Date;
+  /** Автор для метаданных FB2. По умолчанию — `settings.author` проекта. */
+  author?: string;
 }
 
 export interface ExportResult {
@@ -274,7 +277,7 @@ export function exportDocx(book: ExportBook, opts: ExportOptions = {}): Uint8Arr
     {
       name: 'docProps/core.xml',
       data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(book.title)}</dc:title><dc:language>${lang}</dc:language></cp:coreProperties>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(book.title)}</dc:title>${opts.author ? `<dc:creator>${escapeXml(opts.author)}</dc:creator>` : ''}<dc:language>${lang}</dc:language></cp:coreProperties>
 `,
     },
     {
@@ -402,6 +405,7 @@ export function exportEpub(book: ExportBook, opts: ExportOptions = {}): Uint8Arr
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="uid">${uid}</dc:identifier>
     <dc:title>${escapeXml(book.title)}</dc:title>
+    ${opts.author ? `<dc:creator>${escapeXml(opts.author)}</dc:creator>` : ''}
     <dc:language>${lang}</dc:language>
     <meta property="dcterms:modified">${modified}</meta>
   </metadata>
@@ -435,7 +439,14 @@ const MIME: Record<ExportFormat, string> = {
   txt: 'text/plain',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   epub: 'application/epub+zip',
+  fb2: 'application/x-fictionbook+xml',
 };
+
+/** Автор проекта из настроек (`settings.author`). */
+export function projectAuthor(project: Project): string | undefined {
+  const a = project.meta.settings.author;
+  return typeof a === 'string' && a.trim() ? a.trim() : undefined;
+}
 
 /** Выгружает рукопись (или выбранные тома, главы и сцены) в нужном формате. */
 export function exportProject(
@@ -444,6 +455,7 @@ export function exportProject(
   opts: ExportOptions = {},
 ): ExportResult {
   const book = collectBook(project, opts.ids);
+  opts = { ...opts, author: opts.author?.trim() || projectAuthor(project) };
   const scenes = book.volumes.reduce((n, v) => n + v.chapters.reduce((m, c) => m + c.scenes.length, 0), 0);
   const enc = new TextEncoder();
   const data =
@@ -453,6 +465,8 @@ export function exportProject(
         ? enc.encode(exportText(book, opts))
         : format === 'docx'
           ? exportDocx(book, opts)
-          : exportEpub(book, opts);
+          : format === 'epub'
+            ? exportEpub(book, opts)
+            : enc.encode(exportFb2(book, opts));
   return { format, ext: format, mime: MIME[format], data, scenes };
 }

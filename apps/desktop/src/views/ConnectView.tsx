@@ -1,19 +1,24 @@
 import {
   ClaudeConfigError,
+  MCP_CLIENTS,
+  type McpClient,
+  type McpJsonClient,
   type McpMode,
   backupName,
-  claudeCodeCommand,
+  genericMcpSnippet,
+  getMcpClient,
+  mcpAddCommand,
   mcpServerEntry,
-  mergeClaudeDesktopConfig,
+  mergeMcpConfig,
 } from '@pero/core';
 import { useEffect, useState } from 'react';
 import { DiffView } from '../components/DiffView';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n';
 import {
-  claudeDesktopConfigFile,
   copyToClipboard,
   getPref,
+  mcpClientConfigFile,
   readTextIfExists,
   setPref,
   sidecarPath,
@@ -31,7 +36,31 @@ interface Pending {
   exists: boolean;
 }
 
-/** «Подключить к Claude» (SPEC 6.5): Claude Desktop одной кнопкой, команда для Claude Code, режимы доступа. */
+function CopyBlock({ text, attr }: { text: string; attr: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    setCopied(await copyToClipboard(text));
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <>
+      <pre className={x.code} {...{ [attr]: true }}>
+        {text}
+      </pre>
+      <div className={x.row}>
+        <button className="btn" onClick={() => void copy()}>
+          {copied ? t('connect.copied') : t('connect.copy')}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * «Подключить ИИ» (SPEC 6.5): встроенный MCP-сервер дописывается в конфиг выбранной программы
+ * (Claude Desktop, LM Studio, Cursor, Windsurf, VS Code, Gemini CLI) или подключается командой
+ * (Claude Code, Codex CLI). Для остальных программ — запись в общем формате `mcpServers`.
+ */
 export function ConnectView() {
   const root = useApp((s) => s.root)!;
   const [server, setServer] = useState<string | undefined | null>(null);
@@ -39,32 +68,46 @@ export function ConnectView() {
     const m = getPref('mcpMode');
     return m === 'readonly' || m === 'direct' ? m : 'propose';
   });
+  const [client, setClientState] = useState<McpClient>(
+    () => getMcpClient(getPref('mcpClient') ?? '') ?? MCP_CLIENTS[0]!,
+  );
   const [pending, setPending] = useState<Pending>();
   const [result, setResult] = useState<{ path: string; backup?: string }>();
   const [error, setError] = useState<string>();
-  const [copied, setCopied] = useState(false);
+  const [configPath, setConfigPath] = useState<string>();
 
   useEffect(() => {
     void sidecarPath().then(setServer);
   }, []);
+
+  useEffect(() => {
+    setConfigPath(undefined);
+    if (client.kind === 'json') void mcpClientConfigFile(client).then(setConfigPath);
+  }, [client]);
 
   const setMode = (m: McpMode) => {
     setModeState(m);
     setPref('mcpMode', m);
     setResult(undefined);
   };
+  const setClient = (c: McpClient) => {
+    setClientState(c);
+    setPref('mcpClient', c.id);
+    setResult(undefined);
+    setError(undefined);
+  };
 
   const command = server ?? 'pero-mcp';
   const entry = mcpServerEntry(command, root, mode);
-  const cli = claudeCodeCommand(entry);
+  const name = client.name;
 
-  const prepare = async () => {
+  const prepare = async (c: McpJsonClient) => {
     setError(undefined);
     setResult(undefined);
     try {
-      const path = await claudeDesktopConfigFile();
+      const path = await mcpClientConfigFile(c);
       const before = await readTextIfExists(path);
-      const merged = mergeClaudeDesktopConfig(before, entry);
+      const merged = mergeMcpConfig(before, entry, c);
       if (!merged.changed) {
         setResult({ path });
         return;
@@ -77,7 +120,9 @@ export function ConnectView() {
         exists: before !== undefined,
       });
     } catch (e) {
-      setError(e instanceof ClaudeConfigError ? e.message : t('connect.readError', { error: String(e) }));
+      setError(
+        e instanceof ClaudeConfigError ? e.message : t('connect.readError', { name, error: String(e) }),
+      );
     }
   };
 
@@ -89,14 +134,9 @@ export function ConnectView() {
       setResult({ path: pending.path, ...(backup ? { backup } : {}) });
       setPending(undefined);
     } catch (e) {
-      setError(t('connect.writeError', { error: String(e) }));
+      setError(t('connect.writeError', { name, error: String(e) }));
       setPending(undefined);
     }
-  };
-
-  const copy = async () => {
-    setCopied(await copyToClipboard(cli));
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const modes: McpMode[] = ['readonly', 'propose', 'direct'];
@@ -137,44 +177,72 @@ export function ConnectView() {
         <p className={styles.muted}>{t('connect.project', { path: root })}</p>
       </section>
 
-      <section className={x.block} aria-labelledby="desktop-title">
-        <h3 id="desktop-title">{t('connect.desktop')}</h3>
-        <p className={styles.muted}>{t('connect.desktopHint')}</p>
-        <div className={x.row}>
-          <button className="btn btn-primary" disabled={!server} onClick={() => void prepare()} data-connect>
-            {t('connect.desktopButton')}
-          </button>
+      <section className={x.block} aria-labelledby="client-title">
+        <h3 id="client-title">{t('connect.client')}</h3>
+        <p className={styles.muted}>{t('connect.clientHint')}</p>
+        <div className={x.clients} role="radiogroup" aria-labelledby="client-title" data-clients>
+          {MCP_CLIENTS.map((c) => (
+            <label key={c.id} data-client={c.id}>
+              <input
+                type="radio"
+                name="mcp-client"
+                checked={client.id === c.id}
+                onChange={() => setClient(c)}
+              />
+              <span>
+                {c.name}
+                {c.kind === 'json' && c.local && <small>{t('connect.local')}</small>}
+              </span>
+            </label>
+          ))}
         </div>
-        {result && (
-          <p className={x.ok} role="status">
-            {result.backup
-              ? t('connect.doneBackup', { path: result.path, backup: result.backup })
-              : t('connect.done', { path: result.path })}
-          </p>
-        )}
-        {error && (
-          <p className={x.error} role="alert">
-            {error}
-          </p>
+
+        {client.kind === 'json' ? (
+          <>
+            <p className={styles.muted}>
+              {t('connect.jsonHint', { name, path: configPath ?? client.path.join('/') })}
+            </p>
+            {client.id === 'lm-studio' && <p className={styles.muted}>{t('connect.lmHint')}</p>}
+            <div className={x.row}>
+              <button
+                className="btn btn-primary"
+                disabled={!server}
+                onClick={() => void prepare(client)}
+                data-connect
+              >
+                {t('connect.jsonButton', { name })}
+              </button>
+            </div>
+            {result && (
+              <p className={x.ok} role="status">
+                {result.backup
+                  ? t('connect.doneBackup', { name, path: result.path, backup: result.backup })
+                  : t('connect.done', { name, path: result.path })}
+              </p>
+            )}
+            {error && (
+              <p className={x.error} role="alert">
+                {error}
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className={styles.muted}>{t('connect.commandHint', { name })}</p>
+            <CopyBlock text={mcpAddCommand(client, entry)} attr="data-cli" />
+          </>
         )}
       </section>
 
-      <section className={x.block} aria-labelledby="code-title">
-        <h3 id="code-title">{t('connect.code')}</h3>
-        <p className={styles.muted}>{t('connect.codeHint')}</p>
-        <code className={x.code} data-cli>
-          {cli}
-        </code>
-        <div className={x.row}>
-          <button className="btn" onClick={() => void copy()}>
-            {copied ? t('connect.copied') : t('connect.copy')}
-          </button>
-        </div>
+      <section className={x.block} aria-labelledby="generic-title">
+        <h3 id="generic-title">{t('connect.generic')}</h3>
+        <p className={styles.muted}>{t('connect.genericHint')}</p>
+        <CopyBlock text={genericMcpSnippet(entry)} attr="data-generic" />
       </section>
 
       {pending && (
         <Modal
-          title={t('connect.confirmTitle')}
+          title={t('connect.confirmTitle', { name })}
           onClose={() => setPending(undefined)}
           wide
           actions={

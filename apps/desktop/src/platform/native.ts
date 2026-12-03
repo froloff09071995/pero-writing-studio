@@ -1,5 +1,6 @@
+import { IMPORT_EXTENSIONS, type McpJsonClient } from '@pero/core';
 import { invoke } from '@tauri-apps/api/core';
-import { configDir, dirname, documentDir, join, resolveResource } from '@tauri-apps/api/path';
+import { configDir, dirname, documentDir, homeDir, join, resolveResource } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import {
@@ -150,13 +151,13 @@ export interface PickedFile {
   bytes: Uint8Array;
 }
 
-/** Диалог выбора файла для импорта (.md, .txt, .docx). */
+/** Диалог выбора файла для импорта (.md, .txt, .docx, .fb2, .fb2.zip). */
 export async function pickImportFile(title: string, filterName: string): Promise<PickedFile | undefined> {
   const path = await open({
     multiple: false,
     directory: false,
     title,
-    filters: [{ name: filterName, extensions: ['md', 'markdown', 'txt', 'docx'] }],
+    filters: [{ name: filterName, extensions: [...IMPORT_EXTENSIONS] }],
   });
   if (typeof path !== 'string') return undefined;
   const name = path.split(/[\\/]/).pop() ?? path;
@@ -195,6 +196,12 @@ export async function sidecarPath(): Promise<string | undefined> {
 /** `claude_desktop_config.json` в системной папке настроек (Windows — %APPDATA%\Claude, Linux — ~/.config/Claude). */
 export async function claudeDesktopConfigFile(): Promise<string> {
   return join(await configDir(), 'Claude', 'claude_desktop_config.json');
+}
+
+/** Конфиг MCP-серверов программы с ИИ (LM Studio, Cursor, VS Code…) в её обычном месте. */
+export async function mcpClientConfigFile(client: McpJsonClient): Promise<string> {
+  const base = client.base === 'home' ? await homeDir() : await configDir();
+  return join(base, ...client.path);
 }
 
 export async function readTextIfExists(path: string): Promise<string | undefined> {

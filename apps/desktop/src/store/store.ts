@@ -132,12 +132,8 @@ export interface AppActions {
   /** Файлы проекта изменились снаружи (пути относительно папки проекта). */
   syncFromDisk(paths: string[]): Promise<void>;
 
-  /** Название, цель по словам, шаблон структуры (null убирает). */
-  updateMeta(patch: {
-    title?: string;
-    wordTarget?: number | null;
-    structureTemplate?: string | null;
-  }): Promise<void>;
+  /** Название, цель по словам, шаблон структуры, автор, язык книги (null убирает). */
+  updateMeta(patch: Parameters<Project['updateMeta']>[0]): Promise<void>;
   loadStats(): Promise<void>;
   /** Переключить вид; несохранённый текст сцены дописывается, чтобы аналитика видела его. */
   setView(view: View): Promise<void>;

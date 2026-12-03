@@ -1,5 +1,6 @@
 import type { Project } from '../io/project.js';
 import type { ChapterNode, VolumeNode } from '../model/types.js';
+import { decodeFb2, parseFb2Xml } from './fb2.js';
 import { readZip } from './zip.js';
 
 /** Разобранный текст до записи в проект: тома → главы → сцены. */
@@ -22,7 +23,9 @@ export interface ImportedBook {
   volumes: ImportedVolume[];
 }
 
-export type ImportFormat = 'md' | 'txt' | 'docx';
+export type ImportFormat = 'md' | 'txt' | 'docx' | 'fb2';
+/** Расширения файлов, которые принимает импорт. */
+export const IMPORT_EXTENSIONS = ['md', 'markdown', 'txt', 'docx', 'fb2', 'zip'] as const;
 
 export class ImportError extends Error {}
 
@@ -358,7 +361,30 @@ export async function parseDocxBook(bytes: Uint8Array): Promise<ImportedBook> {
   return parseMarkdownBook(md);
 }
 
+/** FB2 или FB2 в ZIP (`.fb2.zip`). */
+export async function parseFb2Book(bytes: Uint8Array): Promise<ImportedBook> {
+  let data = bytes;
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    let files: Map<string, Uint8Array>;
+    try {
+      files = await readZip(bytes);
+    } catch (e) {
+      throw new ImportError(`Архив .fb2.zip повреждён: ${(e as Error).message}`);
+    }
+    const entry = [...files.entries()].find(([name]) => /\.fb2$/i.test(name));
+    if (!entry) throw new ImportError('В архиве нет файла .fb2');
+    data = entry[1];
+  }
+  const xml = decodeFb2(data);
+  if (!/<FictionBook\b/.test(xml)) throw new ImportError('Это не книга FB2: нет элемента FictionBook');
+  const { title, markdown } = parseFb2Xml(xml);
+  const book = parseMarkdownBook(markdown);
+  if (title && !book.title) book.title = title;
+  return book;
+}
+
 export function importFormatOf(fileName: string): ImportFormat | undefined {
+  if (/\.fb2(?:\.zip)?$/i.test(fileName)) return 'fb2';
   const ext = /\.([^.]+)$/.exec(fileName)?.[1]?.toLowerCase();
   if (ext === 'md' || ext === 'markdown') return 'md';
   if (ext === 'txt' || ext === 'text') return 'txt';
@@ -371,6 +397,7 @@ export async function parseImport(fileName: string, bytes: Uint8Array): Promise<
   const format = importFormatOf(fileName);
   if (!format) throw new ImportError(`Формат файла не поддерживается: ${fileName}`);
   if (format === 'docx') return parseDocxBook(bytes);
+  if (format === 'fb2') return parseFb2Book(bytes);
   const text = new TextDecoder().decode(bytes);
   return format === 'md' ? parseMarkdownBook(text) : parsePlainBook(text);
 }

@@ -1,4 +1,4 @@
-import { EXPORT_FORMATS, type ExportFormat, exportProject } from '@pero/core';
+import { EXPORT_FORMATS, type ExportFormat, exportProject, projectAuthor } from '@pero/core';
 import { useState } from 'react';
 import { t } from '../i18n';
 import { saveExportFile } from '../platform/native';
@@ -7,13 +7,14 @@ import x from '../views/Exchange.module.css';
 import styles from '../views/Views.module.css';
 import { Modal } from './Modal';
 
-/** Экспорт рукописи или выбранных томов, глав и сцен в .md, .txt, .docx, .epub. */
+/** Экспорт рукописи или выбранных томов, глав и сцен в .md, .txt, .docx, .epub, .fb2. */
 export function ExportDialog({ onClose }: { onClose(): void }) {
   const project = useApp((s) => s.project)!;
   const [format, setFormat] = useState<ExportFormat>('docx');
   const [whole, setWhole] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [sceneTitles, setSceneTitles] = useState(false);
+  const [author, setAuthor] = useState(() => projectAuthor(project) ?? '');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -30,7 +31,10 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
     setError(undefined);
     try {
       await appStore.getState().flush();
-      const r = exportProject(project, format, { ids: whole ? [] : [...picked], sceneTitles });
+      const a = author.trim();
+      // Автор запоминается в проекте, чтобы не вводить его при каждой выгрузке.
+      if (a !== (projectAuthor(project) ?? '')) await appStore.getState().updateMeta({ author: a || null });
+      const r = exportProject(project, format, { ids: whole ? [] : [...picked], sceneTitles, author: a });
       const name = `${project.meta.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'book'}.${r.ext}`;
       const path = await saveExportFile(t('export.save'), name, r.ext, format.toUpperCase(), r.data);
       if (path) {
@@ -70,6 +74,19 @@ export function ExportDialog({ onClose }: { onClose(): void }) {
           </label>
         ))}
       </fieldset>
+      {(format === 'fb2' || format === 'epub' || format === 'docx') && (
+        <div className={x.formRow}>
+          <label>
+            {t('export.author')}
+            <input
+              type="text"
+              value={author}
+              placeholder={t('export.authorHint')}
+              onChange={(e) => setAuthor(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
       <fieldset className={x.formRow}>
         <legend className="visually-hidden">{t('export.scope')}</legend>
         <label>

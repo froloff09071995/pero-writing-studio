@@ -29,6 +29,18 @@
         },
         {
           "path": "$RESOURCE/**"
+        },
+        {
+          "path": "$HOME/.lmstudio/**"
+        },
+        {
+          "path": "$HOME/.cursor/**"
+        },
+        {
+          "path": "$HOME/.codeium/**"
+        },
+        {
+          "path": "$HOME/.gemini/**"
         }
       ]
     }

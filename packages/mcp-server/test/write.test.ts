@@ -9,6 +9,7 @@ import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerOptions } from '../src/args.js';
 import { createServer } from '../src/server.js';
+import { clientAuthor } from '../src/tools-write.js';
 
 const EXAMPLE = fileURLToPath(new URL('../../../examples/lighthouse', import.meta.url));
 const cleanup: (() => Promise<void>)[] = [];
@@ -90,6 +91,8 @@ describe('MCP: запись', () => {
     expect(await fs.readText('scenes/s1.md')).toBe(before);
     const [p] = await listProposals(fs);
     expect(p).toMatchObject({ sceneId: 's1', kind: 'edit', comment: 'Убираю «вдруг»', status: 'pending' });
+    // Автор — программа, подключившаяся к серверу (clientInfo.name).
+    expect(p!.author).toBe('test');
     const project = await Project.open(fs);
     const applied = applyProposalEdits(project.getScene('s1')!.text, p!.edits);
     expect(applied.text).toContain('она поняла, что темнота');
@@ -258,5 +261,16 @@ describe('MCP: структура', () => {
     expect(r.warnings[0]).toMatch(/нет в шаблоне three_act/);
     const ok = await call('update_scene_meta', { id: 's2', patch: { beat: 'setup' } });
     expect(ok.warnings ?? []).toEqual([]);
+  });
+});
+
+describe('автор предложений', () => {
+  it('по имени MCP-клиента: Claude — claude, другие — своё имя', () => {
+    expect(clientAuthor('claude-ai')).toBe('claude');
+    expect(clientAuthor('Claude Code')).toBe('claude');
+    expect(clientAuthor(undefined)).toBe('claude');
+    expect(clientAuthor('  ')).toBe('claude');
+    expect(clientAuthor('LM Studio')).toBe('LM Studio');
+    expect(clientAuthor('x'.repeat(100))).toHaveLength(40);
   });
 });

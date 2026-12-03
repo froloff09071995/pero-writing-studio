@@ -68,7 +68,7 @@ export const ru = {
   'tab.scene': 'Сцена',
   'tab.rules': 'Правила',
   'tab.versions': 'Версии',
-  'tab.claude': 'Claude',
+  'tab.claude': 'ИИ',
 
   'scene.title': 'Название',
   'scene.synopsis': 'Синопсис',
@@ -127,10 +127,10 @@ export const ru = {
   'versions.stats': '+{added} / −{removed} слов',
   'versions.identical': 'Совпадает с текущим текстом',
 
-  'claude.empty': 'Здесь появятся предложения правок и заметки Claude для этой сцены.',
+  'claude.empty': 'Здесь появятся предложения правок и заметки ИИ для этой сцены.',
   'claude.hint':
-    'Подключите MCP-сервер «Перо» к Claude и попросите разобрать сцену — правки придут сюда сами, без перезапуска.',
-  'claude.legend': 'Зелёным — что предлагает Claude, зачёркнуто — что сейчас в тексте.',
+    'Подключите MCP-сервер «Перо» к программе с ИИ (Claude, LM Studio и др.) и попросите разобрать сцену — правки придут сюда сами, без перезапуска.',
+  'claude.legend': 'Зелёным — что предлагает ИИ, зачёркнуто — что сейчас в тексте.',
   'claude.accept': 'Принять',
   'claude.reject': 'Отклонить',
   'claude.acceptAll': 'Принять все',
@@ -144,7 +144,7 @@ export const ru = {
   'claude.commentBy': 'Заметка · {name}',
   'claude.anchorLost': 'Фрагмент, к которому относится заметка, больше не найден.',
   'claude.done': 'Готово',
-  'binder.pending': 'Непросмотренных предложений Claude: {n}',
+  'binder.pending': 'Непросмотренных предложений ИИ: {n}',
 
   'conflict.title': 'Файл сцены изменён снаружи',
   'conflict.text': 'Сцена «{title}» изменилась на диске, пока здесь были несохранённые правки.',
@@ -389,8 +389,8 @@ export const ru = {
   'top.search': 'Поиск по проекту (Ctrl+Shift+F)',
   'top.import': 'Импорт из .md, .txt, .docx',
   'top.export': 'Экспорт в .md, .txt, .docx, .epub',
-  'top.connect': 'Подключить к Claude',
-  'top.claude': 'Claude',
+  'top.connect': 'Подключить ИИ',
+  'top.claude': 'ИИ',
   'top.lang': 'Язык интерфейса: English',
 
   'view.search': 'Поиск',
@@ -417,7 +417,7 @@ export const ru = {
 
   'import.title': 'Импорт текста',
   'import.lead':
-    'Файл .md, .txt или .docx разбивается на главы по заголовкам («# Глава» в Markdown, стили заголовков в Word, строки «Глава 1» в тексте), а главы — на сцены по разделителям «* * *».',
+    'Файл .md, .txt, .docx или .fb2 разбивается на главы по заголовкам («# Глава» в Markdown, стили заголовков в Word, секции FB2, строки «Глава 1» в тексте), а главы — на сцены по разделителям «* * *».',
   'import.pick': 'Выбрать файл…',
   'import.filter': 'Текст и документы',
   'import.empty': 'В файле не нашлось текста.',
@@ -435,6 +435,9 @@ export const ru = {
   'export.fmt.epub': 'Электронная книга (.epub)',
   'export.fmt.md': 'Markdown (.md)',
   'export.fmt.txt': 'Текст (.txt)',
+  'export.fmt.fb2': 'FictionBook (.fb2) — для Author.Today, Литнета, ЛитРес',
+  'export.author': 'Автор (для метаданных книги)',
+  'export.authorHint': 'Имя и фамилия или псевдоним',
   'export.scope': 'Что выгрузить',
   'export.whole': 'Всю рукопись',
   'export.selected': 'Выбранные тома, главы и сцены',
@@ -445,38 +448,45 @@ export const ru = {
   'export.save': 'Куда сохранить',
   'export.done': 'Сохранено сцен: {n} — {path}',
 
-  'view.connect': 'Подключить к Claude',
+  'view.connect': 'Подключить ИИ',
   'connect.lead':
-    'Встроенный MCP-сервер «Перо» даёт Claude доступ к этому проекту: читать, анализировать, предлагать правки. Предложения появляются во вкладке «Claude» инспектора, и вы решаете, что принять.',
-  'connect.mode': 'Что разрешить Claude',
+    'Встроенный MCP-сервер «Перо» даёт программе с ИИ доступ к этому проекту: читать, анализировать, предлагать правки. Предложения появляются во вкладке «ИИ» инспектора, и вы решаете, что принять. Само «Перо» в интернет не обращается — с моделью общается выбранная программа.',
+  'connect.mode': 'Что разрешить ИИ',
   'connect.mode.readonly': 'Только чтение',
-  'connect.modeHint.readonly': 'Claude читает и анализирует проект, но ничего не меняет и не предлагает.',
+  'connect.modeHint.readonly': 'ИИ читает и анализирует проект, но ничего не меняет и не предлагает.',
   'connect.mode.propose': 'Предложения правок (по умолчанию)',
   'connect.modeHint.propose': 'Правки текста приходят как предложения — вы принимаете или отклоняете каждую.',
   'connect.mode.direct': 'Разрешить прямые правки',
   'connect.modeHint.direct':
-    'Claude может сразу менять текст сцен. Перед каждой правкой сохраняется версия, так что всё можно откатить.',
+    'ИИ может сразу менять текст сцен. Перед каждой правкой сохраняется версия, так что всё можно откатить.',
   'connect.server': 'MCP-сервер',
   'connect.noServer':
     'Сервер не найден рядом с приложением. В режиме разработки соберите его командой «pnpm sidecar».',
   'connect.project': 'Проект: {path}',
-  'connect.desktop': 'Claude Desktop',
-  'connect.desktopHint':
-    'Кнопка допишет сервер «pero» в claude_desktop_config.json. Перед записью покажем, что изменится, и сохраним копию старого файла. После этого перезапустите Claude Desktop.',
-  'connect.desktopButton': 'Подключить к Claude Desktop',
-  'connect.confirmTitle': 'Изменить конфиг Claude Desktop?',
+  'connect.client': 'Программа с ИИ',
+  'connect.clientHint':
+    'Подойдёт любая программа с поддержкой MCP. Облачные модели (Claude, GPT, Gemini) работают через свою программу; LM Studio запускает открытые модели прямо на компьютере — без интернета и в любой стране.',
+  'connect.local': 'локально, без интернета',
+  'connect.jsonHint':
+    'Кнопка допишет сервер «pero» в конфиг {name}: {path}. Перед записью покажем, что изменится, и сохраним копию старого файла. Потом перезапустите {name}.',
+  'connect.lmHint':
+    'В LM Studio загрузите модель, которая умеет вызывать инструменты (например, Qwen 3 или Llama 3.1 и новее), и в чате включите «pero» в списке интеграций.',
+  'connect.jsonButton': 'Подключить к {name}',
+  'connect.confirmTitle': 'Изменить конфиг {name}?',
   'connect.confirmText': 'Файл: {path}',
   'connect.replaces': 'Сервер «pero» уже есть в конфиге — его настройки будут заменены.',
   'connect.backupNote': 'Перед записью рядом сохранится копия старого файла (.bak).',
   'connect.newFile': 'Файла ещё нет — он будет создан.',
   'connect.write': 'Записать',
-  'connect.done': 'Готово: {path}. Перезапустите Claude Desktop, чтобы он увидел сервер.',
+  'connect.done': 'Готово: {path}. Перезапустите {name}, чтобы программа увидела сервер.',
   'connect.doneBackup':
-    'Готово: {path}. Копия старого конфига: {backup}. Перезапустите Claude Desktop, чтобы он увидел сервер.',
-  'connect.readError': 'Не удалось прочитать конфиг Claude Desktop: {error}',
-  'connect.writeError': 'Не удалось записать конфиг Claude Desktop: {error}',
-  'connect.code': 'Claude Code',
-  'connect.codeHint': 'Выполните эту команду в терминале, чтобы подключить сервер к Claude Code.',
+    'Готово: {path}. Копия старого конфига: {backup}. Перезапустите {name}, чтобы программа увидела сервер.',
+  'connect.readError': 'Не удалось прочитать конфиг {name}: {error}',
+  'connect.writeError': 'Не удалось записать конфиг {name}: {error}',
+  'connect.commandHint': 'Выполните эту команду в терминале, чтобы подключить сервер к {name}.',
+  'connect.generic': 'Другая программа',
+  'connect.genericHint':
+    'Для программ, которых нет в списке (Jan, Cherry Studio, AnythingLLM, 5ire и другие): добавьте эту запись в их настройки MCP-серверов.',
   'connect.copy': 'Копировать',
   'connect.copied': 'Скопировано',
   'diff.legendConfig': 'Зелёным — что добавится, зачёркнуто — что уберётся.',

@@ -157,6 +157,20 @@ async function updateScene(
 }
 
 /**
+ * Имя автора предложений по имени MCP-клиента: все варианты Claude — `claude` (как раньше),
+ * остальные программы — своё имя, чтобы в приложении было видно, от кого правка.
+ */
+export function clientAuthor(name: string | undefined): string {
+  const n = (name ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f]/g, '')
+    .trim()
+    .slice(0, 40);
+  if (!n || /claude/i.test(n)) return 'claude';
+  return n;
+}
+
+/**
  * Инструменты записи (SPEC 6.2). Не регистрируются при `--readonly`.
  * Ничего не удаляют; каждый вызов пишется в `.pero/mcp-log.jsonl`.
  */
@@ -165,6 +179,9 @@ export function registerWriteTools(server: McpServer, registry: ProjectRegistry,
   const projectParam = registry.multi
     ? { project: z.enum(registry.names as [string, ...string[]]).describe('Имя проекта') }
     : {};
+
+  /** Автор предложений — программа с ИИ, приславшая вызов (из `clientInfo` при подключении). */
+  const author = (): string => clientAuthor(server.server.getClientVersion()?.name);
 
   function tool<S extends z.ZodRawShape>(
     name: string,
@@ -213,7 +230,7 @@ export function registerWriteTools(server: McpServer, registry: ProjectRegistry,
       await p.reloadPath(scenePath(a.sceneId));
       const s = p.getScene(a.sceneId);
       if (!s) throw new Error(`Сцена ${a.sceneId} не найдена`);
-      const proposal = createEditProposal(a.sceneId, s.text, a.edits, a.comment);
+      const proposal = createEditProposal(a.sceneId, s.text, a.edits, a.comment, author());
       await saveProposal(p.fs, proposal);
       return {
         proposalId: proposal.id,
@@ -236,7 +253,7 @@ export function registerWriteTools(server: McpServer, registry: ProjectRegistry,
       await p.reloadPath(scenePath(a.sceneId));
       const s = p.getScene(a.sceneId);
       if (!s) throw new Error(`Сцена ${a.sceneId} не найдена`);
-      const c = createComment(a.sceneId, s.text, a.anchorText, a.comment, a.occurrence);
+      const c = createComment(a.sceneId, s.text, a.anchorText, a.comment, a.occurrence, author());
       await saveProposal(p.fs, c);
       return { commentId: c.id, anchor: c.anchor?.text };
     },
