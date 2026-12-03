@@ -580,6 +580,16 @@ export const ru = {
   'sync.git.conflicts': 'Правленные с двух сторон файлы: {count} — разберите их выше.',
   'sync.git.authHint':
     'При первой отправке git может попросить войти в GitHub или GitLab в своём окне. Перо пароли не видит и не хранит.',
+  'welcome.device': 'Проекты на устройстве',
+  'welcome.deviceEmpty': 'Проектов пока нет — создайте новый или откройте пример.',
+  'welcome.deviceShared':
+    'Папка проектов: {path}. Её можно синхронизировать с компьютером через Syncthing, FolderSync или приложение облака.',
+  'welcome.devicePrivate':
+    'Проекты хранятся внутри приложения. Чтобы синхронизировать их с компьютером, разрешите доступ к файлам — тогда проекты будут в папке Documents/Pero.',
+  'welcome.storageButton': 'Разрешить доступ к файлам',
+  'welcome.createHere': 'Создать',
+  'sync.cloudMobile':
+    'На телефоне папка проектов — Documents/Pero. Синхронизируйте её с папкой проекта на компьютере через Syncthing, FolderSync или приложение облака: изменения появятся здесь сами, а копии-конфликты — в списке ниже.',
 } as const;
 
 export type MessageKey = keyof typeof ru;

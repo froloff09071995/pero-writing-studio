@@ -1,6 +1,16 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
-import { type RecentProject, loadRecent, pickFolder, prepareExample, saveRecent } from '../platform/native';
+import {
+  type RecentProject,
+  androidBridge,
+  isMobile,
+  listProjectsIn,
+  loadRecent,
+  newProjectFolder,
+  pickFolder,
+  prepareExample,
+  saveRecent,
+} from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
 import { Modal } from './Modal';
 import { LangSwitch } from './LangSwitch';
@@ -15,6 +25,22 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
   const [title, setTitle] = useState(t('welcome.untitled'));
   const [error, setError] = useState<string>();
   const firstRun = recent.length === 0;
+  const mobile = isMobile();
+  const android = androidBridge();
+  // На телефоне выбора папки нет: проекты лежат в одной папке (Documents/Pero или внутри приложения).
+  const [device, setDevice] = useState<{ dir: string; shared: boolean; projects: RecentProject[] }>();
+  const refreshDevice = useCallback(async () => {
+    if (!android) return;
+    const dir = android.projectsDir();
+    setDevice({ dir, shared: android.hasStorage(), projects: await listProjectsIn(dir).catch(() => []) });
+  }, [android]);
+  useEffect(() => {
+    void refreshDevice();
+    // После экрана «Доступ ко всем файлам» папка проектов меняется.
+    const onVisible = () => document.visibilityState === 'visible' && void refreshDevice();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshDevice]);
 
   const run = async (fn: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -41,13 +67,16 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
 
   const openExample = () =>
     run(async () => {
-      const path = await prepareExample();
+      const path = await prepareExample(device?.dir);
       return (await appStore.getState().openProject(path)) ? path : undefined;
     });
 
   const create = () =>
     run(async () => {
-      const path = await pickFolder(t('welcome.createPick'));
+      const name = title.trim() || t('welcome.untitled');
+      const path = device
+        ? await newProjectFolder(device.dir, name)
+        : await pickFolder(t('welcome.createPick'));
       if (!path) return undefined;
       setCreating(false);
       return (await appStore.getState().createProject(path, title.trim() || t('welcome.untitled')))
@@ -82,9 +111,11 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
             </div>
           )}
           <div className={styles.row}>
-            <button className={`btn ${firstRun ? '' : 'btn-primary'}`} onClick={openFolder} disabled={busy}>
-              {t('welcome.open')}
-            </button>
+            {!mobile && (
+              <button className={`btn ${firstRun ? '' : 'btn-primary'}`} onClick={openFolder} disabled={busy}>
+                {t('welcome.open')}
+              </button>
+            )}
             <button className="btn" onClick={() => setCreating(true)} disabled={busy}>
               {t('welcome.create')}
             </button>
@@ -100,6 +131,33 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
           <p className={styles.error} role="alert">
             {shownError}
           </p>
+        )}
+
+        {device && (
+          <section className={styles.recent} aria-labelledby="device-title" data-device-projects>
+            <h2 id="device-title">{t('welcome.device')}</h2>
+            {device.projects.length > 0 ? (
+              <ul>
+                {device.projects.map((r) => (
+                  <li key={r.path}>
+                    <button className={styles.recentItem} onClick={() => open(r.path)} disabled={busy}>
+                      <span className={styles.recentTitle}>{r.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.hint}>{t('welcome.deviceEmpty')}</p>
+            )}
+            <p className={styles.hint}>
+              {device.shared ? t('welcome.deviceShared', { path: device.dir }) : t('welcome.devicePrivate')}
+            </p>
+            {!device.shared && android && (
+              <button className="btn" onClick={() => android.requestStorage()} data-storage>
+                {t('welcome.storageButton')}
+              </button>
+            )}
+          </section>
         )}
 
         {recent.length > 0 && (
@@ -137,7 +195,7 @@ export function Welcome({ onOpened }: { onOpened(path: string): void }) {
                 {t('common.cancel')}
               </button>
               <button className="btn btn-primary" onClick={create} disabled={busy || !title.trim()}>
-                {t('welcome.createPick')}
+                {device ? t('welcome.createHere') : t('welcome.createPick')}
               </button>
             </>
           }

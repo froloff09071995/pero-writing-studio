@@ -12,6 +12,7 @@ import { Toast } from './components/Toast';
 import { t, useLang } from './i18n';
 import {
   getPref,
+  isMobile,
   onWindowClose,
   rememberRecent,
   setPref,
@@ -32,6 +33,20 @@ import { WorldView } from './views/WorldView';
 
 type Theme = 'system' | 'light' | 'dark';
 
+const NARROW = '(max-width: 760px)';
+
+/** Узкое окно или телефон. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => isMobile() || window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(isMobile() || mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
 function applyTheme(theme: Theme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
@@ -47,6 +62,16 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(() => (getPref('theme') as Theme | null) ?? 'system');
 
   useEffect(() => applyTheme(theme), [theme]);
+
+  // Узкий экран (телефон): дерево и инспектор — выдвижные панели поверх текста, по умолчанию закрыты.
+  const narrow = useNarrow();
+  const sceneId = useApp((s) => s.sceneId);
+  useEffect(() => {
+    if (narrow) appStore.getState().setUi({ tree: false, inspector: false });
+  }, [narrow, root]);
+  useEffect(() => {
+    if (narrow) appStore.getState().setUi({ tree: false });
+  }, [narrow, sceneId]);
 
   // Перед закрытием окна дописываем несохранённое.
   useEffect(() => onWindowClose(() => appStore.getState().flush()), []);
@@ -118,12 +143,21 @@ export function App() {
   const showTree = ui.tree && !ui.focus;
   const manuscript = ui.view === 'manuscript';
   const showInspector = manuscript && ui.inspector && !ui.focus && hasScene;
-  const columns = `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}`;
+  const columns = narrow
+    ? 'minmax(0, 1fr)'
+    : `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}`;
 
   return (
     <div key={lang} className={`${styles.shell} ${ui.focus ? styles.focus : ''}`}>
       {!ui.focus && <Topbar onToggleTheme={toggleTheme} onClose={() => void close()} />}
       <div className={styles.body} style={{ gridTemplateColumns: columns }}>
+        {narrow && (showTree || showInspector) && (
+          <button
+            className={styles.backdrop}
+            aria-label={t('common.close')}
+            onClick={() => appStore.getState().setUi({ tree: false, inspector: false })}
+          />
+        )}
         {showTree && (
           <div className={styles.left}>
             <Binder />

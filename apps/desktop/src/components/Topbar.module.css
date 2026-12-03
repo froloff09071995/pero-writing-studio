@@ -140,3 +140,36 @@
     display: none;
   }
 }
+
+/* Телефон: две строки — заголовок и инструменты, ниже виды с прокруткой. */
+@media (max-width: 760px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 4px 6px;
+    padding: 6px 8px;
+  }
+
+  .title {
+    flex: 1;
+    max-width: none;
+  }
+
+  .progress {
+    display: none;
+  }
+
+  .save {
+    margin-left: 0;
+  }
+
+  .tools {
+    overflow-x: auto;
+  }
+
+  .views {
+    order: 10;
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+}

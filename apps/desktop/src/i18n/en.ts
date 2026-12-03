@@ -581,4 +581,14 @@ export const en: Record<MessageKey, string> = {
   'sync.git.conflicts': 'Files edited on both sides: {count} — resolve them above.',
   'sync.git.authHint':
     'On the first push git may ask you to sign in to GitHub or GitLab in its own window. Pero never sees or stores passwords.',
+  'welcome.device': 'Projects on this device',
+  'welcome.deviceEmpty': 'No projects yet — create one or open the example.',
+  'welcome.deviceShared':
+    'Projects folder: {path}. Sync it with your computer using Syncthing, FolderSync or a cloud app.',
+  'welcome.devicePrivate':
+    'Projects are stored inside the app. To sync them with your computer, allow file access — projects will then live in Documents/Pero.',
+  'welcome.storageButton': 'Allow file access',
+  'welcome.createHere': 'Create',
+  'sync.cloudMobile':
+    'On the phone the projects folder is Documents/Pero. Sync it with the project folder on your computer using Syncthing, FolderSync or a cloud app: changes appear here automatically, and conflict copies show up in the list below.',
 };

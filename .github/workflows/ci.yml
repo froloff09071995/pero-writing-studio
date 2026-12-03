@@ -161,10 +161,71 @@ jobs:
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
 
+  # Android: APK для телефонов и планшетов (arm64, armv7, x86_64). Подпись — секретами (docs/signing.md).
+  android:
+    name: Android .apk
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 28.2.13676358
+      HAS_ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "ndk;$NDK_VERSION" "build-tools;36.0.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: android
+      - run: pnpm install --frozen-lockfile
+      - name: Build APK
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          pnpm --filter @pero/desktop tauri android build --apk --target aarch64 armv7 x86_64
+      - name: Sign APK
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          unsigned=$(ls apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*-unsigned.apk)
+          mkdir -p out
+          "$tools/zipalign" -p -f 4 "$unsigned" aligned.apk
+          if [ "$HAS_ANDROID_KEY" = "true" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > release.jks
+            "$tools/apksigner" sign --ks release.jks --ks-pass env:ANDROID_KEYSTORE_PASSWORD               --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass env:ANDROID_KEY_PASSWORD               --out "out/Pero_${version}.apk" aligned.apk
+            rm release.jks
+          else
+            # Без секретов — временный ключ: APK ставится, но обновлять его придётся через удаление.
+            keytool -genkeypair -keystore temp.jks -storepass pero-temp -keypass pero-temp -alias pero               -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pero"
+            "$tools/apksigner" sign --ks temp.jks --ks-pass pass:pero-temp --out "out/Pero_${version}.apk" aligned.apk
+          fi
+          "$tools/apksigner" verify "out/Pero_${version}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pero-android
+          path: out/*.apk
+          if-no-files-found: error
+
   # Тег vX.Y.Z → выпуск на GitHub (Releases) с установщиками из задачи installers.
   release:
     name: GitHub release
-    needs: installers
+    needs: [installers, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -184,10 +245,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Артефакт Linux хранит подпапки deb/ и appimage/ — берём сами файлы.
-          mapfile -t files < <(find dist -type f \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' \))
+          mapfile -t files < <(find dist -type f \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.apk' \))
           printf '%s\n' "${files[@]}"
-          # Windows, deb, AppImage, macOS Apple Silicon и Intel.
-          test ${#files[@]} -eq 5
+          # Windows, deb, AppImage, macOS Apple Silicon и Intel, Android.
+          test ${#files[@]} -eq 6
           # Контрольные суммы: по ним можно проверить, что файл скачан целиком и не подменён (docs/install.md).
           sha256sum "${files[@]}" | sed 's#  .*/#  #' > SHA256SUMS.txt
           cat SHA256SUMS.txt

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DiffView } from '../components/DiffView';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n';
-import { type GitStatus, gitInit, gitSetRemote, gitStatus, gitSync } from '../platform/native';
+import { type GitStatus, gitInit, gitSetRemote, gitStatus, gitSync, isMobile } from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
 import x from './Exchange.module.css';
 import styles from './Views.module.css';
@@ -62,7 +62,7 @@ function CloudSection() {
   return (
     <section className={x.block} aria-labelledby="cloud-title">
       <h3 id="cloud-title">{t('sync.cloud')}</h3>
-      <p>{t('sync.cloudLead')}</p>
+      <p>{isMobile() ? t('sync.cloudMobile') : t('sync.cloudLead')}</p>
       <p className={styles.muted}>{t('sync.cloudTip')}</p>
       <div className={x.row}>
         <button className="btn" onClick={() => void appStore.getState().scanSyncConflicts()}>
@@ -285,7 +285,7 @@ export function SyncView() {
         <h2>{t('view.sync')}</h2>
       </div>
       <CloudSection />
-      <GitSection />
+      {!isMobile() && <GitSection />}
     </div>
   );
 }

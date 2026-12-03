@@ -1,6 +1,7 @@
 import { countWords } from '@pero/core';
 import { useState } from 'react';
 import { formatNumber, t } from '../i18n';
+import { isMobile } from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
 import { VIEWS } from '../store/store';
 import { ExportDialog } from './ExportDialog';
@@ -116,14 +117,16 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
         >
           ⇅{syncConflicts > 0 && <span className={styles.badge}>{syncConflicts}</span>}
         </button>
-        <button
-          className={`btn ${styles.claude}`}
-          aria-pressed={ui.view === 'connect'}
-          onClick={() => void appStore.getState().setView('connect')}
-          title={t('top.connect')}
-        >
-          {t('top.claude')}
-        </button>
+        {!isMobile() && (
+          <button
+            className={`btn ${styles.claude}`}
+            aria-pressed={ui.view === 'connect'}
+            onClick={() => void appStore.getState().setView('connect')}
+            title={t('top.connect')}
+          >
+            {t('top.claude')}
+          </button>
+        )}
         <LangSwitch />
         <button
           className="icon-btn"

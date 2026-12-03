@@ -35,9 +35,14 @@ async function copyDir(src: string, dest: string): Promise<void> {
  * Пример «Маяк на Северном мысу» поставляется с приложением как ресурс (только для чтения).
  * При первом открытии он копируется в «Документы/Перо/», дальше открывается эта копия.
  */
-export async function prepareExample(): Promise<string> {
-  const dest = await join(await documentDir(), 'Перо', 'Маяк на Северном мысу');
+export async function prepareExample(base?: string): Promise<string> {
+  const dest = await join(base ?? (await join(await documentDir(), 'Перо')), 'Маяк на Северном мысу');
   if (await exists(await join(dest, 'project.json'))) return dest;
+  const android = androidBridge();
+  if (android) {
+    if (!android.extractExample(dest)) throw new Error('example');
+    return dest;
+  }
   await copyDir(await resolveResource('examples/lighthouse'), dest);
   return dest;
 }
@@ -266,4 +271,72 @@ export function gitSetRemote(root: string, url: string): Promise<GitStatus> {
 /** Записать изменения, получить чужие и отправить свои (вход — через менеджер учётных данных git). */
 export function gitSync(root: string, message: string): Promise<GitSyncResult> {
   return invoke<GitSyncResult>('git_sync', { root, message });
+}
+
+// ---------- Android ----------
+
+/**
+ * Мост к Android (`MainActivity.kt`, `addJavascriptInterface`): папка проектов и доступ к общей памяти.
+ * На компьютере его нет.
+ */
+export interface AndroidBridge {
+  /** Папка проектов: `Documents/Pero`, если есть доступ к файлам, иначе — папка внутри приложения. */
+  projectsDir(): string;
+  /** Есть ли доступ к общей памяти (тогда папку видят Syncthing, FolderSync и файловые менеджеры). */
+  hasStorage(): boolean;
+  /** Распаковать пример проекта из ресурсов приложения в папку; true — получилось. */
+  extractExample(dest: string): boolean;
+  /** Открыть системный экран «Доступ ко всем файлам». */
+  requestStorage(): void;
+}
+
+export function androidBridge(): AndroidBridge | undefined {
+  return (window as unknown as { PeroAndroid?: AndroidBridge }).PeroAndroid;
+}
+
+/** Телефон или планшет: нет выбора папки, встроенного MCP-сервера и Git. */
+export function isMobile(): boolean {
+  return androidBridge() !== undefined || /Android|iPhone|iPad/i.test(navigator.userAgent);
+}
+
+/** Проекты в папке (подпапки с project.json), по названию. */
+export async function listProjectsIn(dir: string): Promise<RecentProject[]> {
+  if (!(await exists(dir))) return [];
+  const out: RecentProject[] = [];
+  for (const e of await readDir(dir)) {
+    if (!e.isDirectory) continue;
+    const path = await join(dir, e.name);
+    const file = await join(path, 'project.json');
+    if (!(await exists(file))) continue;
+    let title = e.name;
+    try {
+      const meta = JSON.parse(await readTextFile(file)) as { title?: unknown };
+      if (typeof meta.title === 'string' && meta.title.trim()) title = meta.title;
+    } catch {
+      // Повреждённый project.json — показываем имя папки, ошибка будет при открытии.
+    }
+    out.push({ path, title });
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Новая папка для проекта по его названию (без недопустимых символов, без совпадений). */
+export async function newProjectFolder(dir: string, title: string): Promise<string> {
+  const base =
+    [...title]
+      .filter((c) => c.charCodeAt(0) >= 32)
+      .join('')
+      .replace(/[\\/:*?"<>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+/, '')
+      .slice(0, 80) || 'Project';
+  await mkdir(dir, { recursive: true });
+  for (let i = 1; ; i++) {
+    const path = await join(dir, i === 1 ? base : `${base} ${i}`);
+    if (!(await exists(path))) {
+      await mkdir(path, { recursive: true });
+      return path;
+    }
+  }
 }
