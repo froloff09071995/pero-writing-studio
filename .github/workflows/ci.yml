@@ -201,8 +201,7 @@ jobs:
           set -o pipefail
           if ! pnpm --filter @pero/desktop tauri android build --apk --target aarch64 armv7 x86_64 2>&1 | tee build.log; then
             # Хвост журнала — в замечания запуска: их видно и без входа в GitHub.
-            msg=$(grep -vE '^\s*(Compiling|Downloading|Fresh)|^w: ' build.log | tail -60 | sed -e 's/%/%25/g' -e 's///g' | sed ':a;N;$!ba;s/
-/%0A/g')
+            msg=$(grep -vE '^\s*(Compiling|Downloading|Fresh)|^w: ' build.log | tail -60 | python3 -c "import sys; print(sys.stdin.read().replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))")
             echo "::error title=Android build::$msg"
             exit 1
           fi
