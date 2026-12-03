@@ -17,6 +17,10 @@ export interface FsAdapter {
   mkdir(dir: string): Promise<void>;
   /** Дописывает в конец файла (создаёт файл). Необязательно: без него файл переписывается целиком. */
   appendText?(path: string, data: string): Promise<void>;
+  /** Двоичное чтение (изображения). Необязательно: без него проект не работает с изображениями. */
+  readBytes?(path: string): Promise<Uint8Array>;
+  /** Двоичная запись (изображения). */
+  writeBytes?(path: string, data: Uint8Array): Promise<void>;
 }
 
 export class PathError extends Error {}

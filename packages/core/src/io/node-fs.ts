@@ -53,6 +53,14 @@ export class NodeFsAdapter implements FsAdapter {
     await fsp.writeFile(await this.resolve(path), data, 'utf8');
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    return new Uint8Array(await fsp.readFile(await this.resolve(path)));
+  }
+
+  async writeBytes(path: string, data: Uint8Array): Promise<void> {
+    await fsp.writeFile(await this.resolve(path), data);
+  }
+
   async appendText(path: string, data: string): Promise<void> {
     await fsp.appendFile(await this.resolve(path), data, 'utf8');
   }

@@ -26,6 +26,7 @@ export { stem } from './text/stemmer.js';
 export * from './text/tokens.js';
 export * from './text/diff.js';
 export * from './io/fs.js';
+export * from './io/assets.js';
 export { writeAtomic } from './io/atomic.js';
 export { type MdFile, FrontmatterError, parseMd, serializeMd } from './io/frontmatter.js';
 export * from './io/snapshots.js';

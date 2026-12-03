@@ -43,6 +43,7 @@ pnpm на этой машине запускается через corepack: `cor
   - Контраст палитры (WCAG AA) проверяет `styles/contrast.test.ts`; цвет текста на цвете автора — `readableOn` (`styles/contrast.ts`). Белый текст на акценте не писать: в тёмной теме акцент светлый, есть `--accent-ink`.
   - Дерево рукописи — одна остановка Tab, по строкам ходят стрелки (`Binder.tsx`, `rowFocus`).
   - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
+- Изображения и карты — `packages/core/src/io/assets.ts` (проверка формата по сигнатуре, `isAssetPath`) и методы `Project`: `setCharacterImage`/`clearCharacterImage`, `readAsset`, `maps`, `createMap`, `setMapPin`, `mapsWithPin`, `mapOfPlace`. Файлы — в `assets/`, заменённые уходят в `.pero/trash`. В приложении — `views/images.ts` (`useAssetUrl`, `pickImageFile`) и `views/MapPanel.tsx`; карта выбирается в `ui.worldId` как `map:<id>` (`MAP_PREFIX`).
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 
 ## Правила

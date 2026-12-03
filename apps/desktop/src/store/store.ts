@@ -4,6 +4,7 @@ import {
   type ImportedBook,
   applyImport,
   type Character,
+  type CharacterImageKind,
   type FsAdapter,
   type WorldEntry,
   Project,
@@ -32,6 +33,9 @@ export const AUTOSAVE_DELAY_MS = 1000;
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 export type InspectorTab = 'scene' | 'rules' | 'versions' | 'claude';
 export type NodeKind = 'volume' | 'chapter' | 'scene';
+/** В `ui.worldId` карта выбирается как `map:<id>` (записи мира и карты делят один список). */
+export const MAP_PREFIX = 'map:';
+
 /** Виды центральной области (Ctrl+1…7). */
 export const VIEWS = ['manuscript', 'board', 'grid', 'characters', 'world', 'timeline', 'overview'] as const;
 /** Виды вне переключателя: поиск (Ctrl+Shift+F) и подключение к Claude. */
@@ -56,6 +60,8 @@ export interface UiState {
   /** Выбранный персонаж и запись мира в своих видах. */
   characterId?: string;
   worldId?: string;
+  /** Метка, которую нужно выделить при открытии карты (ID записи мира). */
+  mapPin?: string;
   /** Последний поисковый запрос (сохраняется при переключении видов). */
   searchQuery?: string;
 }
@@ -146,6 +152,16 @@ export interface AppActions {
   saveCharacter(c: Character): Promise<void>;
   createWorldEntry(name: string, type: WorldEntry['type']): Promise<string>;
   saveWorldEntry(w: WorldEntry): Promise<void>;
+  /** Портрет или полный рост: записывает файл и возвращает путь к нему. */
+  setCharacterImage(id: string, kind: CharacterImageKind, bytes: Uint8Array): Promise<string | undefined>;
+  clearCharacterImage(id: string, kind: CharacterImageKind): Promise<void>;
+  /** Новая карта из изображения; выбирается в виде «Мир». */
+  createMap(name: string, bytes: Uint8Array): Promise<string>;
+  updateMap(id: string, patch: { name?: string; placeId?: string | null }): Promise<void>;
+  replaceMapImage(id: string, bytes: Uint8Array): Promise<void>;
+  setMapPin(mapId: string, worldId: string, x: number, y: number): Promise<void>;
+  removeMapPin(mapId: string, worldId: string): Promise<void>;
+  deleteMap(id: string): Promise<void>;
   /** Добавить в рукопись разобранный файл (новые тома, главы и сцены — в конец). */
   importBook(book: ImportedBook, opts: ApplyImportOptions): Promise<ApplyImportResult | undefined>;
 
@@ -671,6 +687,48 @@ export function createAppStore(deps: StoreDeps) {
 
       async saveWorldEntry(w) {
         await structural((p) => p.saveWorldEntry(w));
+      },
+
+      async setCharacterImage(id, kind, bytes) {
+        let path: string | undefined;
+        await structural(async (p) => {
+          path = (await p.setCharacterImage(id, kind, bytes))[kind];
+        });
+        return path;
+      },
+
+      async clearCharacterImage(id, kind) {
+        await structural((p) => p.clearCharacterImage(id, kind));
+      },
+
+      async createMap(name, bytes) {
+        let id = '';
+        await structural(async (p) => {
+          id = (await p.createMap(name.trim() || t('map.default', { n: p.maps.length + 1 }), bytes)).id;
+        });
+        if (id) get().setUi({ worldId: `${MAP_PREFIX}${id}` });
+        return id;
+      },
+
+      async updateMap(id, patch) {
+        await structural((p) => p.updateMap(id, patch));
+      },
+
+      async replaceMapImage(id, bytes) {
+        await structural((p) => p.replaceMapImage(id, bytes));
+      },
+
+      async setMapPin(mapId, worldId, x, y) {
+        await structural((p) => p.setMapPin(mapId, worldId, x, y));
+      },
+
+      async removeMapPin(mapId, worldId) {
+        await structural((p) => p.removeMapPin(mapId, worldId));
+      },
+
+      async deleteMap(id) {
+        await structural((p) => p.deleteMap(id));
+        if (get().ui.worldId === `${MAP_PREFIX}${id}`) get().setUi({ worldId: undefined });
       },
 
       setIssues(text, issues, metrics) {

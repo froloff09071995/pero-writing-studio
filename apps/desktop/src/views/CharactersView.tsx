@@ -1,16 +1,19 @@
 import {
   CHARACTER_ROLES,
   type Character,
+  type CharacterImageKind,
   type CharacterRole,
   type Relationship,
   characterUsage,
   relationshipGraph,
 } from '@pero/core';
 import { useCallback, useMemo, useState } from 'react';
+import { Modal } from '../components/Modal';
 import { t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import { ListInput, TextField } from './fields';
 import { useAnalysis, useDraft } from './hooks';
+import { pickImageFile, useAssetUrl } from './images';
 import { RelationGraph } from './RelationGraph';
 import styles from './Views.module.css';
 
@@ -182,6 +185,94 @@ function Usage({ id }: { id: string }) {
   );
 }
 
+/** Портрет или изображение в полный рост: выбор файла, замена, удаление, просмотр крупно. */
+function ImageSlot({
+  id,
+  kind,
+  path,
+  onChange,
+}: {
+  id: string;
+  kind: CharacterImageKind;
+  path: string | undefined;
+  onChange: (path: string | undefined) => void;
+}) {
+  const url = useAssetUrl(path);
+  const [big, setBig] = useState(false);
+  const label = t(`character.${kind}`);
+  const choose = async () => {
+    const file = await pickImageFile();
+    if (!file) return;
+    try {
+      onChange(await appStore.getState().setCharacterImage(id, kind, file.bytes));
+    } catch (e) {
+      appStore.getState().showToast(t('image.error', { message: (e as Error).message }));
+    }
+  };
+  const clear = async () => {
+    await appStore.getState().clearCharacterImage(id, kind);
+    onChange(undefined);
+  };
+  return (
+    <figure
+      className={`${styles.imageSlot} ${kind === 'fullBody' ? styles.imageTall : ''}`}
+      data-image={kind}
+    >
+      {url ? (
+        <button
+          className={styles.imageFrame}
+          aria-label={t('image.enlarge', { what: label })}
+          title={t('image.enlarge', { what: label })}
+          onClick={() => setBig(true)}
+        >
+          <img src={url} alt={label} />
+        </button>
+      ) : (
+        <button className={`${styles.imageFrame} ${styles.imageEmpty}`} onClick={() => void choose()}>
+          {path ? t('image.missing') : t('image.add')}
+        </button>
+      )}
+      <figcaption>
+        <span>{label}</span>
+        {path && (
+          <span className={styles.imageActions}>
+            <button className={styles.link} onClick={() => void choose()}>
+              {t('image.replace')}
+            </button>
+            <button className={styles.link} onClick={() => void clear()}>
+              {t('image.remove')}
+            </button>
+          </span>
+        )}
+      </figcaption>
+      {big && url && (
+        <Modal
+          title={label}
+          wide
+          onClose={() => setBig(false)}
+          actions={
+            <button className="btn" onClick={() => setBig(false)}>
+              {t('common.close')}
+            </button>
+          }
+        >
+          <img className={styles.imageBig} src={url} alt={label} />
+        </Modal>
+      )}
+    </figure>
+  );
+}
+
+/** Маленький портрет в списке персонажей; без портрета — первая буква имени. */
+function Avatar({ c }: { c: Character }) {
+  const url = useAssetUrl(c.portrait);
+  return (
+    <span className={styles.avatar} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : (c.name.trim()[0] ?? '?').toUpperCase()}
+    </span>
+  );
+}
+
 function Profile({ id }: { id: string }) {
   const project = useApp((s) => s.project)!;
   useApp((s) => s.rev);
@@ -208,6 +299,10 @@ function Profile({ id }: { id: string }) {
         onChange={(e) => edit({ name: e.target.value })}
         onBlur={(e) => !e.target.value.trim() && edit({ name: stored?.name || t('default.character') })}
       />
+      <div className={styles.images}>
+        <ImageSlot id={id} kind="portrait" path={c.portrait} onChange={(p) => edit({ portrait: p })} />
+        <ImageSlot id={id} kind="fullBody" path={c.fullBody} onChange={(p) => edit({ fullBody: p })} />
+      </div>
       <div className={styles.fields}>
         <label className={styles.field}>
           <span>{t('character.role')}</span>
@@ -348,8 +443,13 @@ export function CharactersView() {
                 aria-current={c.id === current ? 'true' : undefined}
                 onClick={() => appStore.getState().setUi({ characterId: c.id })}
               >
-                <span>{c.name}</span>
-                <span className={styles.itemSub}>{c.role ? t(`role.${c.role}`) : t('common.none')}</span>
+                <span className={styles.itemRow}>
+                  <Avatar c={c} />
+                  <span className={styles.itemText}>
+                    <span>{c.name}</span>
+                    <span className={styles.itemSub}>{c.role ? t(`role.${c.role}`) : t('common.none')}</span>
+                  </span>
+                </span>
               </button>
             </li>
           ))}

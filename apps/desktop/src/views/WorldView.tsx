@@ -2,8 +2,11 @@ import { WORLD_TYPES, type WorldEntry, type WorldType, glossary, worldUsage } fr
 import { useCallback, useMemo, useState } from 'react';
 import { t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
+import { MAP_PREFIX } from '../store/store';
 import { ListInput, TextField } from './fields';
 import { useAnalysis, useDraft } from './hooks';
+import { pickImageFile } from './images';
+import { MapPanel } from './MapPanel';
 import styles from './Views.module.css';
 
 function Usage({ id }: { id: string }) {
@@ -129,11 +132,46 @@ function Entry({ id }: { id: string }) {
           onChange={(v) => edit({ notes: v ?? '' })}
         />
       </div>
+      <OnMaps id={id} />
       <details className={styles.group} open>
         <summary>{t('world.usage')}</summary>
         <Usage id={id} />
       </details>
     </div>
+  );
+}
+
+/** Карты, где отмечена запись, и карта самого места. */
+function OnMaps({ id }: { id: string }) {
+  const project = useApp((s) => s.project)!;
+  const own = project.mapOfPlace(id);
+  const maps = project.mapsWithPin(id).filter((m) => m !== own);
+  if (maps.length === 0 && !own) return null;
+  const open = (mapId: string, pin?: string) =>
+    appStore.getState().setUi({ worldId: `${MAP_PREFIX}${mapId}`, mapPin: pin });
+  return (
+    <details className={styles.group} open>
+      <summary>{t('map.onMaps')}</summary>
+      <div className={styles.groupBody}>
+        <ul className={styles.sceneList}>
+          {own && (
+            <li>
+              <button className={styles.link} onClick={() => open(own.id)}>
+                {own.name}
+              </button>
+              <span className={styles.muted}> — {t('map.ownMap')}</span>
+            </li>
+          )}
+          {maps.map((m) => (
+            <li key={m.id}>
+              <button className={styles.link} onClick={() => open(m.id, id)}>
+                {m.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }
 
@@ -177,8 +215,27 @@ export function WorldView() {
   const [newType, setNewType] = useState<WorldType>('place');
   const all = [...project.world.values()];
   const list = all.filter((w) => !type || w.type === type);
+  const maps = project.maps;
+  const mapId = selected?.startsWith(MAP_PREFIX) ? selected.slice(MAP_PREFIX.length) : undefined;
   const current =
-    selected === GLOSSARY ? GLOSSARY : selected && project.world.has(selected) ? selected : list[0]?.id;
+    selected === GLOSSARY
+      ? GLOSSARY
+      : mapId && project.getMap(mapId)
+        ? selected
+        : selected && project.world.has(selected)
+          ? selected
+          : list[0]?.id;
+
+  const addMap = async () => {
+    const file = await pickImageFile();
+    if (!file) return;
+    await appStore
+      .getState()
+      .createMap(file.name, file.bytes)
+      .catch((e: unknown) =>
+        appStore.getState().showToast(t('image.error', { message: (e as Error).message })),
+      );
+  };
 
   const create = async () => {
     await appStore.getState().createWorldEntry(name, newType);
@@ -223,6 +280,28 @@ export function WorldView() {
             </button>
           </li>
         </ul>
+        <h3 className={styles.listHead} id="world-maps">
+          {t('map.title')}
+        </h3>
+        {maps.length > 0 && (
+          <ul aria-labelledby="world-maps">
+            {maps.map((m) => (
+              <li key={m.id}>
+                <button
+                  className={styles.item}
+                  aria-current={current === `${MAP_PREFIX}${m.id}` ? 'true' : undefined}
+                  onClick={() => appStore.getState().setUi({ worldId: `${MAP_PREFIX}${m.id}` })}
+                >
+                  <span>{m.name}</span>
+                  <span className={styles.itemSub}>{t('map.pins', { n: m.pins.length })}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button className="btn" onClick={() => void addMap()}>
+          {t('map.add')}
+        </button>
         <form
           className={styles.field}
           onSubmit={(e) => {
@@ -262,6 +341,8 @@ export function WorldView() {
       <section className={styles.profile} aria-label={t('world.entry')}>
         {current === GLOSSARY ? (
           <Glossary />
+        ) : current?.startsWith(MAP_PREFIX) ? (
+          <MapPanel key={current} id={current.slice(MAP_PREFIX.length)} />
         ) : current ? (
           <Entry key={current} id={current} />
         ) : (

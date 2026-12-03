@@ -823,3 +823,290 @@ button.cellOn:hover {
 .glossary dd {
   margin: 2px 0 12px;
 }
+
+/* ----- Изображения персонажа ----- */
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.imageSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  width: 150px;
+}
+
+.imageSlot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.imageActions {
+  display: flex;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.imageFrame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 150px;
+  height: 190px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.imageTall .imageFrame {
+  height: 300px;
+}
+
+.imageFrame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.imageTall .imageFrame img {
+  object-fit: contain;
+}
+
+.imageEmpty {
+  border-style: dashed;
+  padding: 8px;
+}
+
+.imageEmpty:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.imageBig {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* ----- Карты ----- */
+
+.listHead {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mapPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mapPanel .nameInput {
+  width: 100%;
+  max-width: 46rem;
+  padding: 2px 0;
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-prose);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.mapPanel .nameInput:focus {
+  border-bottom-color: var(--accent);
+  outline: none;
+}
+
+.mapTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mapHint {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--marker-soft);
+  color: var(--ink);
+}
+
+.mapScroll {
+  max-height: calc(100vh - 260px);
+  min-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.mapFrame {
+  position: relative;
+  min-width: 240px;
+  user-select: none;
+}
+
+.mapFrame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mapLoading {
+  height: 320px;
+}
+
+.mapPlacing {
+  cursor: crosshair;
+}
+
+.pin {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  transform: translate(-7px, -7px);
+  cursor: grab;
+  touch-action: none;
+}
+
+.pin:active {
+  cursor: grabbing;
+}
+
+.pinDot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.pinMap .pinDot {
+  border-radius: 3px;
+  background: var(--marker-strong);
+}
+
+.pinName {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+}
+
+.pin[aria-pressed='true'] .pinDot {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pin[aria-pressed='true'] .pinName {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pin:focus-visible {
+  outline: none;
+}
+
+.pin:focus-visible .pinName {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pinCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 46rem;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pinDesc {
+  margin: 0;
+}
+
+.pinActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

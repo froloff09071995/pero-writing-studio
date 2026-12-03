@@ -368,6 +368,35 @@ describe('виды, арки, персонажи и мир', () => {
     });
   });
 
+  it('портрет персонажа и карта мест с метками', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const rev = s().rev;
+    const portrait = await s().setCharacterImage('ch_vera', 'portrait', png);
+    expect(portrait).toMatch(/^assets\/characters\/ch_vera-portrait-/);
+    expect(s().rev).toBeGreaterThan(rev);
+    expect(await read(dir, 'characters/ch_vera.md')).toContain(`portrait: ${portrait}`);
+    await s().clearCharacterImage('ch_vera', 'portrait');
+    expect(s().project!.characters.get('ch_vera')!.portrait).toBeUndefined();
+
+    const mapId = await s().createMap('  ', png);
+    expect(s().ui.worldId).toBe(`map:${mapId}`);
+    expect(s().project!.getMap(mapId)!.name).toBe('Карта 1');
+    const place = [...s().project!.world.values()][0]!;
+    await s().setMapPin(mapId, place.id, 0.4, 0.6);
+    await s().updateMap(mapId, { name: 'Северный мыс' });
+    const saved = JSON.parse(await read(dir, 'project.json')).maps[0];
+    expect(saved).toMatchObject({
+      id: mapId,
+      name: 'Северный мыс',
+      pins: [{ worldId: place.id, x: 0.4, y: 0.6 }],
+    });
+    await s().deleteMap(mapId);
+    expect(s().project!.maps).toEqual([]);
+    expect(s().ui.worldId).toBeUndefined();
+  });
+
   it('новый проект открывается в рукописи, выбор персонажа сбрасывается', async () => {
     const { dir, s } = await setup();
     await s().openProject(dir);

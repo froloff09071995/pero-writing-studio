@@ -47,6 +47,8 @@ export interface ProjectMeta {
   structureTemplate?: string;
   volumes: VolumeNode[];
   arcs: Arc[];
+  /** Карты мест: изображение и метки записей мира. */
+  maps?: WorldMap[];
   settings: ProjectSettings;
   [key: string]: unknown;
 }
@@ -86,6 +88,10 @@ export interface Character {
   age?: number;
   born?: string;
   died?: string;
+  /** Портрет: путь к изображению внутри проекта (`assets/characters/…`). */
+  portrait?: string;
+  /** Изображение в полный рост: путь внутри проекта. */
+  fullBody?: string;
   appearance?: string;
   speech?: string;
   want?: string;
@@ -101,6 +107,25 @@ export interface Character {
   extra: Extra;
   /** Свободные заметки — тело файла. */
   notes: string;
+}
+
+/** Метка на карте: запись мира и её место на изображении (доли ширины и высоты, 0…1). */
+export interface MapPin {
+  worldId: string;
+  x: number;
+  y: number;
+}
+
+/** Карта мест: изображение в `assets/maps/` и метки записей мира. */
+export interface WorldMap {
+  id: string;
+  name: string;
+  /** Путь к изображению внутри проекта. */
+  image: string;
+  /** Место, которое изображает карта (например, школа на карте мира раскрывается в свою карту). */
+  placeId?: string;
+  pins: MapPin[];
+  [key: string]: unknown;
 }
 
 export interface WorldEntry {

@@ -25,6 +25,14 @@ export class TauriFsAdapter implements FsAdapter {
     return fs.writeTextFile(this.abs(path), data);
   }
 
+  readBytes(path: string): Promise<Uint8Array> {
+    return fs.readFile(this.abs(path));
+  }
+
+  writeBytes(path: string, data: Uint8Array): Promise<void> {
+    return fs.writeFile(this.abs(path), data);
+  }
+
   rename(from: string, to: string): Promise<void> {
     return fs.rename(this.abs(from), this.abs(to));
   }

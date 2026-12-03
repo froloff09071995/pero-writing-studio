@@ -21,8 +21,17 @@ import type {
   ScenePosition,
   VolumeNode,
   WorldEntry,
+  WorldMap,
 } from '../model/types.js';
 import { deepEqual } from '../util/equal.js';
+import {
+  CHARACTER_ASSETS_DIR,
+  type CharacterImageKind,
+  MAP_ASSETS_DIR,
+  checkImage,
+  clampUnit,
+  isAssetPath,
+} from './assets.js';
 import { writeAtomic } from './atomic.js';
 import { type MdFile, parseMd, serializeMd } from './frontmatter.js';
 import { type FsAdapter, normalizeRelPath } from './fs.js';
@@ -693,6 +702,125 @@ export class Project {
     return { id: this.freshId('world'), name, type, aliases: [], characters: [], extra: {}, notes: '' };
   }
 
+  // ---------- Изображения ----------
+
+  /** Читает изображение проекта (только из `assets/`). */
+  async readAsset(path: string): Promise<Uint8Array> {
+    if (!isAssetPath(path)) throw new ProjectError(`Недопустимый путь к изображению: ${String(path)}`);
+    if (!this.fs.readBytes) throw new ProjectError('Файловый адаптер не умеет читать изображения');
+    return this.fs.readBytes(path);
+  }
+
+  /** Записывает портрет или изображение в полный рост; прежний файл уходит в корзину. */
+  async setCharacterImage(id: string, kind: CharacterImageKind, bytes: Uint8Array): Promise<Character> {
+    const c = this.characters.get(id);
+    if (!c) throw new ProjectError(`Персонаж ${id} не найден`);
+    const path = await this.writeImage(
+      CHARACTER_ASSETS_DIR,
+      `${id}-${kind === 'portrait' ? 'portrait' : 'full'}`,
+      bytes,
+    );
+    const old = c[kind];
+    const next: Character = { ...structuredClone(c), [kind]: path };
+    await this.saveCharacter(next);
+    await this.trashAsset(old);
+    return next;
+  }
+
+  /** Убирает изображение персонажа (файл — в корзину `.pero/trash`). */
+  async clearCharacterImage(id: string, kind: CharacterImageKind): Promise<Character> {
+    const c = this.characters.get(id);
+    if (!c) throw new ProjectError(`Персонаж ${id} не найден`);
+    const old = c[kind];
+    if (!old) return c;
+    const next: Character = structuredClone(c);
+    delete next[kind];
+    await this.saveCharacter(next);
+    await this.trashAsset(old);
+    return next;
+  }
+
+  // ---------- Карты ----------
+
+  /** Карты проекта (повреждённые записи в project.json пропускаются). */
+  get maps(): WorldMap[] {
+    const raw = this.meta.maps;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (m): m is WorldMap =>
+        typeof m === 'object' && m !== null && isValidId(m.id) && typeof m.image === 'string',
+    );
+  }
+
+  getMap(id: string): WorldMap | undefined {
+    return this.maps.find((m) => m.id === id);
+  }
+
+  /** Карты, на которых отмечена запись мира. */
+  mapsWithPin(worldId: string): WorldMap[] {
+    return this.maps.filter((m) => m.pins.some((p) => p.worldId === worldId));
+  }
+
+  /** Карта, изображающая место (например, план школы для записи «Школа»). */
+  mapOfPlace(worldId: string): WorldMap | undefined {
+    return this.maps.find((m) => m.placeId === worldId);
+  }
+
+  async createMap(name: string, bytes: Uint8Array): Promise<WorldMap> {
+    const id = this.freshId('map');
+    const image = await this.writeImage(MAP_ASSETS_DIR, id, bytes);
+    const map: WorldMap = { id, name: name.trim() || id, image, pins: [] };
+    if (!Array.isArray(this.meta.maps)) this.meta.maps = [];
+    this.meta.maps.push(map);
+    await this.saveMeta();
+    return map;
+  }
+
+  async updateMap(id: string, patch: { name?: string; placeId?: string | null }): Promise<void> {
+    const map = this.requireMap(id);
+    if (patch.name !== undefined) map.name = patch.name;
+    if (patch.placeId === null) delete map.placeId;
+    else if (patch.placeId !== undefined) {
+      if (!this.world.has(patch.placeId)) throw new ProjectError(`Запись мира ${patch.placeId} не найдена`);
+      map.placeId = patch.placeId;
+    }
+    await this.saveMeta();
+  }
+
+  /** Заменяет изображение карты; метки остаются на тех же долях ширины и высоты. */
+  async replaceMapImage(id: string, bytes: Uint8Array): Promise<void> {
+    const map = this.requireMap(id);
+    const old = map.image;
+    map.image = await this.writeImage(MAP_ASSETS_DIR, id, bytes);
+    await this.saveMeta();
+    await this.trashAsset(old);
+  }
+
+  /** Ставит или переносит метку записи мира; x и y — доли ширины и высоты изображения. */
+  async setMapPin(mapId: string, worldId: string, x: number, y: number): Promise<void> {
+    const map = this.requireMap(mapId);
+    if (!this.world.has(worldId)) throw new ProjectError(`Запись мира ${worldId} не найдена`);
+    const pin = { worldId, x: clampUnit(x), y: clampUnit(y) };
+    const i = map.pins.findIndex((p) => p.worldId === worldId);
+    if (i >= 0) map.pins[i] = { ...map.pins[i], ...pin };
+    else map.pins.push(pin);
+    await this.saveMeta();
+  }
+
+  async removeMapPin(mapId: string, worldId: string): Promise<void> {
+    const map = this.requireMap(mapId);
+    map.pins = map.pins.filter((p) => p.worldId !== worldId);
+    await this.saveMeta();
+  }
+
+  /** Удаляет карту из проекта; изображение уходит в корзину. */
+  async deleteMap(id: string): Promise<void> {
+    const map = this.requireMap(id);
+    this.meta.maps = (this.meta.maps ?? []).filter((m) => m !== map);
+    await this.saveMeta();
+    await this.trashAsset(map.image);
+  }
+
   // ---------- project.json ----------
 
   /** Записывает project.json, если он изменился. Неизвестные поля сохраняются. */
@@ -735,6 +863,40 @@ export class Project {
     });
   }
 
+  private requireMap(id: string): WorldMap {
+    const map = this.getMap(id);
+    if (!map) throw new ProjectError(`Карта ${id} не найдена`);
+    return map;
+  }
+
+  /** Пишет изображение в `dir` под новым именем (старое имя не переиспользуется — кэш не мешает). */
+  private async writeImage(dir: string, base: string, bytes: Uint8Array): Promise<string> {
+    const ext = checkImage(bytes);
+    if (!this.fs.writeBytes) throw new ProjectError('Файловый адаптер не умеет записывать изображения');
+    await this.fs.mkdir(dir);
+    const path = `${dir}/${base}-${newId('map', 6).slice(2)}.${ext}`;
+    const tmp = `${path}.tmp`;
+    await this.fs.writeBytes(tmp, bytes);
+    try {
+      await this.fs.rename(tmp, path);
+    } catch (e) {
+      await this.fs.remove(tmp).catch(() => undefined);
+      throw e;
+    }
+    return path;
+  }
+
+  /** Переносит изображение в корзину, если на него больше никто не ссылается. */
+  private async trashAsset(path: string | undefined): Promise<void> {
+    if (!isAssetPath(path)) return;
+    const used =
+      [...this.characters.values()].some((c) => c.portrait === path || c.fullBody === path) ||
+      this.maps.some((m) => m.image === path);
+    if (used || !(await this.fs.exists(path))) return;
+    await this.fs.mkdir(TRASH_DIR);
+    await this.fs.rename(path, `${TRASH_DIR}/${path.slice(path.lastIndexOf('/') + 1)}`);
+  }
+
   private freshId(kind: Parameters<typeof newId>[0]): string {
     const taken = (id: string): boolean => {
       switch (kind) {
@@ -752,6 +914,8 @@ export class Project {
           return this.findChapter(id) !== undefined;
         case 'arc':
           return this.meta.arcs.some((a) => a.id === id);
+        case 'map':
+          return this.maps.some((m) => m.id === id);
         default:
           return false;
       }
@@ -802,6 +966,22 @@ function normalizeMeta(raw: unknown): ProjectMeta {
   if (!Array.isArray(m.volumes)) meta.volumes = [];
   if (!Array.isArray(m.arcs)) meta.arcs = [];
   if (typeof m.settings !== 'object' || m.settings === null) meta.settings = { language: 'ru' };
+  if (Array.isArray(m.maps)) {
+    for (const map of m.maps as unknown[]) {
+      if (typeof map !== 'object' || map === null) continue;
+      const mm = map as Record<string, unknown>;
+      if (!Array.isArray(mm.pins)) mm.pins = [];
+      mm.pins = (mm.pins as unknown[]).filter(
+        (p) =>
+          typeof p === 'object' &&
+          p !== null &&
+          typeof (p as Record<string, unknown>).worldId === 'string' &&
+          Number.isFinite((p as Record<string, unknown>).x) &&
+          Number.isFinite((p as Record<string, unknown>).y),
+      );
+      if (typeof mm.name !== 'string') mm.name = String(mm.id ?? '');
+    }
+  }
   for (const vol of meta.volumes) {
     if (!Array.isArray(vol.chapters)) vol.chapters = [];
     for (const ch of vol.chapters) if (!Array.isArray(ch.scenes)) ch.scenes = [];
