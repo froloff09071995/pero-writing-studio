@@ -173,3 +173,8 @@
     margin-left: 0;
   }
 }
+
+.assistant[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

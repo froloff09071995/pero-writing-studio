@@ -1,0 +1,161 @@
+import { promises as fsp } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Project, listProposals } from '@pero/core';
+import { NodeFsAdapter } from '@pero/core/node';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createAppStore } from '../store/store';
+import type { ChatBackend, TurnHooks } from './chat';
+import { createAssistant, currentFocus } from './session';
+import { DEFAULT_SETTINGS, isLocalUrl } from './settings';
+
+const EXAMPLE = fileURLToPath(new URL('../../../../examples/lighthouse', import.meta.url));
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((d) => fsp.rm(d, { recursive: true, force: true })));
+});
+
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x48, 0x44, 0x52,
+]);
+
+/** Модель-заглушка: на каждое сообщение вызывает заданные инструменты и отвечает текстом. */
+class FakeChat implements ChatBackend {
+  readonly seen: string[] = [];
+  constructor(private readonly script: (hooks: TurnHooks, text: string) => void) {}
+  async send(text: string, hooks: TurnHooks) {
+    this.seen.push(text);
+    expect(hooks.system()).toContain('propose_character');
+    this.script(hooks, text);
+  }
+}
+
+async function setup(script: (hooks: TurnHooks, text: string) => void) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pero-assistant-'));
+  dirs.push(dir);
+  await fsp.cp(EXAMPLE, dir, { recursive: true });
+  const app = createAppStore({ fsFor: (root) => new NodeFsAdapter(root), autosaveMs: 20 });
+  await app.getState().openProject(dir);
+  const fake = new FakeChat(script);
+  const prompts: string[] = [];
+  const a = createAssistant({
+    app,
+    settings: () => ({ ...DEFAULT_SETTINGS, claudeKey: 'k', image: 'a1111' }),
+    backend: () => fake,
+    generate: async (_s, prompt) => {
+      prompts.push(prompt);
+      return PNG;
+    },
+  });
+  return { dir, app, a, fake, prompts, items: () => a.store.getState().items };
+}
+
+describe('помощник в приложении', () => {
+  it('в карточке персонажа: предлагает внешность и портрет, автор применяет', async () => {
+    const { dir, app, a, fake, prompts, items } = await setup((h) => {
+      const r1 = h.runTool('propose_character', {
+        id: 'ch_vera',
+        fields: { appearance: 'Серые глаза, шрам на брови' },
+      });
+      h.onChange(r1.change!);
+      const r2 = h.runTool('propose_image', {
+        characterId: 'ch_vera',
+        kind: 'portrait',
+        prompt: 'portrait of a woman',
+      });
+      h.onChange(r2.change!);
+      h.onText('Предложил внешность и портрет.');
+    });
+    app.getState().setUi({ view: 'characters', characterId: 'ch_vera' });
+    expect(currentFocus(app.getState())).toEqual({ kind: 'character', id: 'ch_vera' });
+
+    await a.send('предложи внешность и создай фото');
+    expect(fake.seen[0]).toContain('<context>');
+    expect(fake.seen[0]).toContain('свитер брата');
+    const [user, reply] = items();
+    expect(user!.text).toBe('предложи внешность и создай фото');
+    expect(reply!.text).toBe('Предложил внешность и портрет.');
+    expect(reply!.cards.map((c) => c.change.kind)).toEqual(['character', 'image']);
+
+    // Пока автор не нажал «Применить», файлы не меняются.
+    const before = await fsp.readFile(path.join(dir, 'characters/ch_vera.md'), 'utf8');
+    expect(before).not.toContain('шрам');
+
+    const [fields, image] = reply!.cards;
+    await a.apply(fields!.id);
+    expect(app.getState().project!.characters.get('ch_vera')!.appearance).toBe('Серые глаза, шрам на брови');
+
+    await a.apply(image!.id); // без картинки — ничего
+    expect(items()[1]!.cards[1]!.status).toBe('pending');
+    a.setPrompt(image!.id, 'portrait of a woman, grey eyes');
+    await a.generate(image!.id);
+    expect(prompts).toEqual(['portrait of a woman, grey eyes']);
+    await a.apply(image!.id);
+    expect(items()[1]!.cards.map((c) => c.status)).toEqual(['applied', 'applied']);
+    const vera = (await Project.open(new NodeFsAdapter(dir))).characters.get('ch_vera')!;
+    expect(vera.portrait).toMatch(/^assets\/characters\//);
+
+    // Повторное сообщение на том же экране контекст заново не прикладывает.
+    await a.send('спасибо');
+    expect(fake.seen[1]).toBe('спасибо');
+  });
+
+  it('отклонённое предложение ничего не меняет; правки сцены уходят в предложения', async () => {
+    const { app, a, items } = await setup((h) => {
+      const r = h.runTool('propose_character', { fields: { name: 'Новый герой' } });
+      h.onChange(r.change!);
+      const text = app.getState().project!.getScene('s1')!.text;
+      const s = h.runTool('propose_scene_edits', {
+        sceneId: 's1',
+        edits: [{ find: text.slice(0, 15), replace: 'X' }],
+      });
+      h.onChange(s.change!);
+    });
+    const count = app.getState().project!.characters.size;
+    await a.send('придумай героя');
+    const [hero, edit] = items()[1]!.cards;
+    a.reject(hero!.id);
+    await a.apply(hero!.id);
+    expect(app.getState().project!.characters.size).toBe(count);
+    await a.apply(edit!.id);
+    expect(app.getState().proposals.some((p) => p.author === 'assistant')).toBe(true);
+    expect((await listProposals(app.getState().project!.fs)).length).toBeGreaterThan(0);
+  });
+
+  it('поля и портрет, применённые одновременно, оба сохраняются', async () => {
+    const { dir, app, a, items } = await setup((h) => {
+      h.onChange(h.runTool('propose_character', { id: 'ch_vera', fields: { fear: 'Темноты' } }).change!);
+      h.onChange(
+        h.runTool('propose_image', { characterId: 'ch_vera', kind: 'portrait', prompt: 'p' }).change!,
+      );
+    });
+    app.getState().setUi({ view: 'characters', characterId: 'ch_vera' });
+    await a.send('сделай');
+    const [fields, image] = items()[1]!.cards;
+    await a.generate(image!.id);
+    await Promise.all([a.apply(fields!.id), a.apply(image!.id), a.apply(fields!.id)]);
+    const vera = (await Project.open(new NodeFsAdapter(dir))).characters.get('ch_vera')!;
+    expect(vera.fear).toBe('Темноты');
+    expect(vera.portrait).toBeTruthy();
+  });
+
+  it('ошибка провайдера показывается в ответе, а «Новый разговор» очищает чат', async () => {
+    const { a, items } = await setup(() => {
+      throw new Error('нет ключа');
+    });
+    await a.send('привет');
+    expect(items()[1]!.error).toBe('нет ключа');
+    expect(a.store.getState().busy).toBe(false);
+    a.reset();
+    expect(items()).toEqual([]);
+  });
+
+  it('локальные серверы — только на этом компьютере', () => {
+    expect(isLocalUrl('http://localhost:1234/v1')).toBe(true);
+    expect(isLocalUrl('http://127.0.0.1:7860')).toBe(true);
+    expect(isLocalUrl('http://192.168.1.5:7860')).toBe(false);
+    expect(isLocalUrl('https://localhost:1234')).toBe(false);
+    expect(isLocalUrl('мусор')).toBe(false);
+  });
+});

@@ -1,5 +1,7 @@
 import {
   type ApplyImportOptions,
+  type AssistantChange,
+  applyAssistantChange as applyChange,
   type ApplyImportResult,
   type ImportedBook,
   applyImport,
@@ -70,6 +72,8 @@ export interface UiState {
   searchQuery?: string;
   /** Язык перевода, открытого рядом с текстом сцены (параллельный перевод). */
   translation?: string;
+  /** Открыта панель помощника. */
+  assistant?: boolean;
 }
 
 export interface AppState {
@@ -164,6 +168,8 @@ export interface AppActions {
   saveWorldEntry(w: WorldEntry): Promise<void>;
   /** Портрет или полный рост: записывает файл и возвращает путь к нему. */
   setCharacterImage(id: string, kind: CharacterImageKind, bytes: Uint8Array): Promise<string | undefined>;
+  /** Применить предложение помощника (для изображения — с байтами картинки). Возвращает ID сущности или предложения правок. */
+  applyAssistantChange(change: AssistantChange, image?: Uint8Array): Promise<string | undefined>;
   clearCharacterImage(id: string, kind: CharacterImageKind): Promise<void>;
   /** Новая карта из изображения; выбирается в виде «Мир». */
   createMap(name: string, bytes: Uint8Array): Promise<string>;
@@ -745,6 +751,16 @@ export function createAppStore(deps: StoreDeps) {
           path = (await p.setCharacterImage(id, kind, bytes))[kind];
         });
         return path;
+      },
+
+      async applyAssistantChange(change, image) {
+        await get().flush();
+        let id: string | undefined;
+        await structural(async (p) => {
+          id = (await applyChange(p, change, image ? { image } : {})).id;
+        });
+        if (change.kind === 'scene') await get().loadProposals();
+        return id;
       },
 
       async clearCharacterImage(id, kind) {

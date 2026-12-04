@@ -77,6 +77,10 @@
 «Перо» ничего не отправляет в интернет и не хранит рукопись у себя: всё — в папке проекта, которую вы выбрали.
 Удаление программы проекты не удаляет.
 
+Исключение — **помощник** (кнопка ✦), если вы его настроили: когда вы пишете ему, открытая сцена или карточка
+уходит выбранной модели — Claude (Anthropic) или OpenAI по вашему ключу. С локальной моделью (LM Studio, Ollama,
+Stable Diffusion на этом компьютере) текст никуда не уходит. Ключи хранятся только на вашем компьютере.
+
 ---
 
 # Installing Pero (English)
@@ -89,5 +93,7 @@ Until the installers are signed, the OS warns about an unknown publisher on firs
 - **macOS Gatekeeper:** right-click Pero in Applications → _Open_ → _Open_; on macOS 15+ use _System Settings → Privacy & Security → Open Anyway_. If macOS says the app is _damaged_, run `xattr -dr com.apple.quarantine /Applications/Pero.app` in Terminal.
 - **Android:** allow installs from the source you downloaded with; in Play Protect choose _More details → Install anyway_.
 - **Linux AppImage:** `chmod +x`, then run; install `libfuse2` if it does not start.
+
+Pero sends nothing to the internet, except the optional **assistant** (✦): when you message it, the open scene or card goes to the model you chose (Claude or OpenAI with your own key); with a local model (LM Studio, Ollama, Stable Diffusion on this computer) nothing leaves your machine.
 
 Each release includes `SHA256SUMS.txt`; compare it with `Get-FileHash` (Windows), `shasum -a 256` (macOS) or `sha256sum` (Linux).

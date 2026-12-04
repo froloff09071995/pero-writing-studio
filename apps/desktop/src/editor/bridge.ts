@@ -55,3 +55,11 @@ export function applyEdits(edits: { from: number; to: number; insert: string }[]
   v.dispatch({ changes: ok, userEvent: 'input.fix' });
   return true;
 }
+
+/** Выделенный в редакторе текст (для помощника). */
+export function currentSelection(): string {
+  const v = current;
+  if (!v) return '';
+  const r = v.state.selection.main;
+  return r.empty ? '' : v.state.sliceDoc(r.from, r.to);
+}

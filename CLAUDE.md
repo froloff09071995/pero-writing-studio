@@ -48,6 +48,7 @@ pnpm на этой машине запускается через corepack: `cor
   - Дерево рукописи — одна остановка Tab, по строкам ходят стрелки (`Binder.tsx`, `rowFocus`).
   - Проверить живое окно: Tauri с `additionalBrowserArgs: --remote-debugging-port=…` (через `tauri dev --config <файл>`) и протокол DevTools.
 - Изображения и карты — `packages/core/src/io/assets.ts` (проверка формата по сигнатуре, `isAssetPath`) и методы `Project`: `setCharacterImage`/`clearCharacterImage`, `readAsset`, `maps`, `createMap`, `setMapPin`, `mapsWithPin`, `mapOfPlace`. Файлы — в `assets/`, заменённые уходят в `.pero/trash`. В приложении — `views/images.ts` (`useAssetUrl`, `pickImageFile`) и `views/MapPanel.tsx`; карта выбирается в `ui.worldId` как `map:<id>` (`MAP_PREFIX`).
+- Помощник в приложении — ядро `packages/core/src/assistant` (инструменты `ASSISTANT_TOOLS`, `runAssistantTool`, контекст `assistantSystemPrompt`/`focusContext`, `applyAssistantChange`; без сети); приложение — `apps/desktop/src/assistant`: `claude.ts` (официальный SDK), `local.ts` (OpenAI-совместимый сервер на localhost), `images.ts` (OpenAI, Automatic1111, ComfyUI), `session.ts` (разговор, карточки «Применить/Отклонить», тесты с заглушкой модели), `settings.ts` (ключи в localStorage, запросы через `tauri-plugin-http`); панель — `components/AssistantPanel.tsx` (`ui.assistant`, Ctrl+J). Разрешённые адреса — `capabilities/default.json`.
 - `examples/lighthouse` — пример проекта, на нём проверяются правила и MCP.
 
 ## Правила

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import styles from './App.module.css';
+import { AssistantPanel } from './components/AssistantPanel';
 import { Binder } from './components/Binder';
 import { ConflictDialog } from './components/ConflictDialog';
 import { Inspector } from './components/Inspector';
@@ -108,6 +109,10 @@ export function App() {
         // Ctrl+Shift+F — поиск по проекту.
         e.preventDefault();
         if (s.project) void s.setView('search');
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyJ') {
+        // Ctrl+J — помощник.
+        e.preventDefault();
+        if (s.project) s.setUi({ assistant: !s.ui.assistant });
       } else if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-7]$/.test(e.key)) {
         // Ctrl+1…7 — виды.
         const v = VIEWS[Number(e.key) - 1];
@@ -143,19 +148,20 @@ export function App() {
   const showTree = ui.tree && !ui.focus;
   const manuscript = ui.view === 'manuscript';
   const showInspector = manuscript && ui.inspector && !ui.focus && hasScene;
+  const showAssistant = !!ui.assistant && !ui.focus;
   const columns = narrow
     ? 'minmax(0, 1fr)'
-    : `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}`;
+    : `${showTree ? '270px ' : ''}minmax(0, 1fr)${showInspector ? ' 340px' : ''}${showAssistant ? ' 380px' : ''}`;
 
   return (
     <div key={lang} className={`${styles.shell} ${ui.focus ? styles.focus : ''}`}>
       {!ui.focus && <Topbar onToggleTheme={toggleTheme} onClose={() => void close()} />}
       <div className={styles.body} style={{ gridTemplateColumns: columns }}>
-        {narrow && (showTree || showInspector) && (
+        {narrow && (showTree || showInspector || showAssistant) && (
           <button
             className={styles.backdrop}
             aria-label={t('common.close')}
-            onClick={() => appStore.getState().setUi({ tree: false, inspector: false })}
+            onClick={() => appStore.getState().setUi({ tree: false, inspector: false, assistant: false })}
           />
         )}
         {showTree && (
@@ -182,6 +188,11 @@ export function App() {
         {showInspector && (
           <div className={styles.right}>
             <Inspector />
+          </div>
+        )}
+        {showAssistant && (
+          <div className={`${styles.right} ${styles.assistant}`}>
+            <AssistantPanel />
           </div>
         )}
       </div>

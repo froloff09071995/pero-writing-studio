@@ -117,6 +117,16 @@ export function Topbar({ onToggleTheme, onClose }: { onToggleTheme(): void; onCl
         >
           ⇅{syncConflicts > 0 && <span className={styles.badge}>{syncConflicts}</span>}
         </button>
+        <button
+          className={`icon-btn ${styles.assistant}`}
+          aria-pressed={!!ui.assistant}
+          onClick={() => setUi({ assistant: !ui.assistant })}
+          title={`${t('assistant.title')} (Ctrl+J)`}
+          aria-label={t('assistant.title')}
+          data-assistant-toggle
+        >
+          ✦
+        </button>
         {!isMobile() && (
           <button
             className={`btn ${styles.claude}`}

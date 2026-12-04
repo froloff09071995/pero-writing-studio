@@ -42,3 +42,4 @@ export * from './exchange/claude.js';
 export * from './exchange/mcp-clients.js';
 export { deepEqual } from './util/equal.js';
 export * from './io/sync.js';
+export * from './assistant/index.js';
