@@ -677,4 +677,8 @@ export const en: Record<MessageKey, string> = {
   'assistant.model.claude-opus-5-5': 'Claude Opus 5.5 — best',
   'assistant.model.claude-sonnet-5-5': 'Claude Sonnet 5.5 — faster and cheaper',
   'assistant.model.claude-haiku-5-5': 'Claude Haiku 5.5 — fastest',
+  'connect.assistant': 'Assistant right inside Pero',
+  'connect.assistantLead':
+    'To ask AI without leaving the app — “suggest an appearance”, “create a portrait”, “find the weak spots” — open the assistant: the “✦ Assistant” button at the top or Ctrl+J. Below is how to connect external AI apps (Claude Desktop, LM Studio, etc.).',
+  'connect.assistantOpen': 'Open the assistant',
 };

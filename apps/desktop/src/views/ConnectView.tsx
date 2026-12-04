@@ -24,7 +24,7 @@ import {
   sidecarPath,
   writeWithBackup,
 } from '../platform/native';
-import { useApp } from '../store/app-store';
+import { appStore, useApp } from '../store/app-store';
 import x from './Exchange.module.css';
 import styles from './Views.module.css';
 
@@ -146,6 +146,15 @@ export function ConnectView() {
       <div className={styles.head}>
         <h2>{t('view.connect')}</h2>
       </div>
+      <section className={x.block} aria-labelledby="assistant-title" data-connect-assistant>
+        <h3 id="assistant-title">{t('connect.assistant')}</h3>
+        <p>{t('connect.assistantLead')}</p>
+        <div className={x.row}>
+          <button className="btn btn-primary" onClick={() => appStore.getState().setUi({ assistant: true })}>
+            {t('connect.assistantOpen')}
+          </button>
+        </div>
+      </section>
       <p>{t('connect.lead')}</p>
 
       <section className={x.block} aria-labelledby="mode-title">

@@ -678,6 +678,10 @@ export const ru = {
   'assistant.model.claude-opus-5-5': 'Claude Opus 5.5 — лучше всего',
   'assistant.model.claude-sonnet-5-5': 'Claude Sonnet 5.5 — быстрее и дешевле',
   'assistant.model.claude-haiku-5-5': 'Claude Haiku 5.5 — самый быстрый',
+  'connect.assistant': 'Помощник прямо в «Пере»',
+  'connect.assistantLead':
+    'Чтобы спросить ИИ, не выходя из приложения, — «предложи внешность», «создай портрет», «найди слабые места сцены» — откройте помощника: кнопка «✦ Помощник» вверху или Ctrl+J. Ниже — подключение внешних программ с ИИ (Claude Desktop, LM Studio и др.).',
+  'connect.assistantOpen': 'Открыть помощника',
 } as const;
 
 export type MessageKey = keyof typeof ru;
