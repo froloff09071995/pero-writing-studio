@@ -637,6 +637,8 @@ export const ru = {
   'assistant.image.generating': 'Рисую…',
   'assistant.image.preview': 'Созданное изображение',
   'assistant.image.notSet': 'Генератор картинок не настроен — откройте ⚙.',
+  'assistant.image.comfyForbidden':
+    'ComfyUI не принимает запросы от окна «Пера». Запустите его с параметром --enable-cors-header {origin} (добавьте в конец строки запуска в run_nvidia_gpu.bat) и повторите.',
   'assistant.err.refusal': 'Модель отказалась отвечать на этот запрос.',
   'assistant.err.tooLong': 'Ответ получился слишком длинным и оборвался. Попросите короче.',
   'assistant.err.badKey': 'Ключ Claude не подошёл. Проверьте его в настройках помощника.',

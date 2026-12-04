@@ -638,6 +638,8 @@ export const en: Record<MessageKey, string> = {
   'assistant.image.generating': 'Drawing…',
   'assistant.image.preview': 'Generated image',
   'assistant.image.notSet': 'No image generator is set up — open ⚙.',
+  'assistant.image.comfyForbidden':
+    'ComfyUI rejects requests from the Pero window. Start it with --enable-cors-header {origin} (append it to the launch line in run_nvidia_gpu.bat) and try again.',
   'assistant.err.refusal': 'The model declined this request.',
   'assistant.err.tooLong': 'The answer got too long and was cut off. Ask for a shorter one.',
   'assistant.err.badKey': 'The Claude key was rejected. Check it in the assistant settings.',

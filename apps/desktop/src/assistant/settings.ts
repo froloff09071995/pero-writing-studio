@@ -93,7 +93,14 @@ export function trimUrl(url: string): string {
 export const httpFetch: typeof fetch = (input, init) =>
   '__TAURI_INTERNALS__' in window ? tauriFetch(input as string | URL | Request, init) : fetch(input, init);
 
-export class AssistantError extends Error {}
+export class AssistantError extends Error {
+  /** HTTP-статус ответа сервера, если ошибка пришла от него. */
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 /** Ответ сервера с понятной ошибкой при не-2xx. */
 export async function jsonOrThrow<T>(res: Response, what: string): Promise<T> {
@@ -104,7 +111,7 @@ export async function jsonOrThrow<T>(res: Response, what: string): Promise<T> {
     } catch {
       // нет тела
     }
-    throw new AssistantError(`${what}: HTTP ${res.status}${detail ? ` — ${detail}` : ''}`);
+    throw new AssistantError(`${what}: HTTP ${res.status}${detail ? ` — ${detail}` : ''}`, res.status);
   }
   return (await res.json()) as T;
 }

@@ -7,8 +7,8 @@ import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from '../store/store';
 import type { ChatBackend, TurnHooks } from './chat';
-import { createAssistant, currentFocus } from './session';
-import { DEFAULT_SETTINGS, isLocalUrl } from './settings';
+import { createAssistant, currentFocus, imageErrorText } from './session';
+import { AssistantError, DEFAULT_SETTINGS, isLocalUrl, jsonOrThrow } from './settings';
 
 const EXAMPLE = fileURLToPath(new URL('../../../../examples/lighthouse', import.meta.url));
 const dirs: string[] = [];
@@ -149,6 +149,19 @@ describe('помощник в приложении', () => {
     expect(a.store.getState().busy).toBe(false);
     a.reset();
     expect(items()).toEqual([]);
+  });
+
+  it('ComfyUI отвечает 403 — подсказываем, как разрешить запросы от окна приложения', async () => {
+    const err = await jsonOrThrow(new Response('', { status: 403 }), 'ComfyUI').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AssistantError);
+    expect((err as AssistantError).status).toBe(403);
+    const comfy = { ...DEFAULT_SETTINGS, image: 'comfyui' as const };
+    const text = imageErrorText(err, comfy);
+    expect(text).toContain('ComfyUI: HTTP 403');
+    expect(text).toContain('--enable-cors-header http://tauri.localhost');
+    // Другие ошибки и другие генераторы — без подсказки.
+    expect(imageErrorText(err, { ...comfy, image: 'a1111' })).toBe('ComfyUI: HTTP 403');
+    expect(imageErrorText(new AssistantError('ComfyUI: HTTP 500', 500), comfy)).toBe('ComfyUI: HTTP 500');
   });
 
   it('локальные серверы — только на этом компьютере', () => {

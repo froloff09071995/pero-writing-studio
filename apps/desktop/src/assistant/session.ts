@@ -14,6 +14,23 @@ import { MAP_PREFIX, type App } from '../store/store';
 import type { ChatBackend, ErrorKey } from './chat';
 import { type AssistantSettings, AssistantError } from './settings';
 
+/**
+ * Новые версии ComfyUI отвечают 403 на запросы с чужого адреса, а окно приложения
+ * (`http://tauri.localhost` в Windows) для него чужое. Подсказываем, как разрешить.
+ */
+export function imageErrorText(e: unknown, s: AssistantSettings): string {
+  const msg = String(e instanceof Error ? e.message : e);
+  if (e instanceof AssistantError && e.status === 403 && s.image === 'comfyui') {
+    const origin =
+      typeof location !== 'undefined' && location.origin !== 'null'
+        ? location.origin
+        : 'http://tauri.localhost';
+    return `${msg}
+${t('assistant.image.comfyForbidden', { origin })}`;
+  }
+  return msg;
+}
+
 export type CardStatus = 'pending' | 'applied' | 'rejected';
 
 /** Предложение помощника в чате: автор применяет или отклоняет его. */
@@ -240,7 +257,7 @@ export function createAssistant(deps: AssistantDeps) {
       const msg =
         e instanceof AssistantError && e.message === 'none'
           ? t('assistant.image.notSet')
-          : String(e instanceof Error ? e.message : e);
+          : imageErrorText(e, deps.settings());
       patchCard(cardId, (c) => ({ ...c, generating: false, error: ctl.signal.aborted ? undefined : msg }));
     } finally {
       imageAborts.delete(cardId);
