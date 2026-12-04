@@ -38,26 +38,27 @@ jobs:
             bundles: msi
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-          - id: linux
-            name: Linux .deb, .AppImage
-            os: ubuntu-22.04
-            bundles: deb,appimage
-            artifacts: |
-              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-          - id: macos-arm
-            name: macOS .dmg (Apple Silicon)
-            os: macos-latest
-            bundles: dmg
-            artifacts: |
-              apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
-          - id: macos-intel
-            name: macOS .dmg (Intel)
-            os: macos-latest
-            bundles: dmg
-            target: x86_64-apple-darwin
-            artifacts: |
-              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          # Временно выпускаем только Windows: macOS и Linux отключены (вернуть — раскомментировать).
+          # - id: linux
+          #   name: Linux .deb, .AppImage
+          #   os: ubuntu-22.04
+          #   bundles: deb,appimage
+          #   artifacts: |
+          #     apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+          #     apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          # - id: macos-arm
+          #   name: macOS .dmg (Apple Silicon)
+          #   os: macos-latest
+          #   bundles: dmg
+          #   artifacts: |
+          #     apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          # - id: macos-intel
+          #   name: macOS .dmg (Intel)
+          #   os: macos-latest
+          #   bundles: dmg
+          #   target: x86_64-apple-darwin
+          #   artifacts: |
+          #     apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     # Подпись включается сама, когда в настройках репозитория добавлены секреты (docs/signing.md).
     # Без них установщики собираются неподписанными, macOS — с ad-hoc подписью.
@@ -165,6 +166,8 @@ jobs:
   android:
     name: Android .apk
     needs: check
+    # Временно отключено: выпускаем только Windows (вернуть — убрать эту строку и добавить android в needs выпуска).
+    if: false
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: 28.2.13676358
@@ -236,7 +239,7 @@ jobs:
   # Тег vX.Y.Z → выпуск на GitHub (Releases) с установщиками из задачи installers.
   release:
     name: GitHub release
-    needs: [installers, android]
+    needs: [installers]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -258,8 +261,8 @@ jobs:
           # Артефакт Linux хранит подпапки deb/ и appimage/ — берём сами файлы.
           mapfile -t files < <(find dist -type f \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.apk' \))
           printf '%s\n' "${files[@]}"
-          # Windows, deb, AppImage, macOS Apple Silicon и Intel, Android.
-          test ${#files[@]} -eq 6
+          # Пока только Windows (было 6: Windows, deb, AppImage, macOS Apple Silicon и Intel, Android).
+          test ${#files[@]} -eq 1
           # Контрольные суммы: по ним можно проверить, что файл скачан целиком и не подменён (docs/install.md).
           sha256sum "${files[@]}" | sed 's#  .*/#  #' > SHA256SUMS.txt
           cat SHA256SUMS.txt
