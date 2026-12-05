@@ -2,7 +2,7 @@ import { type AssistantFocus, changeFields } from '@pero/core';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { assistant } from '../assistant/instance';
-import { type Card, type ChatItem, currentFocus } from '../assistant/session';
+import { type Card, type ChatItem, currentFocus, imageShape } from '../assistant/session';
 import {
   type AssistantSettings,
   CLAUDE_MODELS,
@@ -35,7 +35,7 @@ function focusLabel(f: AssistantFocus): string {
 const SUGGESTIONS: Record<AssistantFocus['kind'], MessageKey[]> = {
   character: ['assistant.ask.look', 'assistant.ask.portrait', 'assistant.ask.depth'],
   world: ['assistant.ask.place', 'assistant.ask.details'],
-  scene: ['assistant.ask.weak', 'assistant.ask.style'],
+  scene: ['assistant.ask.weak', 'assistant.ask.style', 'assistant.ask.sceneImage'],
   project: ['assistant.ask.missing', 'assistant.ask.newCharacter'],
 };
 
@@ -92,9 +92,14 @@ function ChangeCard({ card }: { card: Card }) {
         {fields.length === 0 && <p className={styles.muted}>{t('assistant.card.same')}</p>}
       </dl>
     );
-  } else if (change.kind === 'image') {
-    const name = project.characters.get(change.characterId)?.name ?? change.characterId;
-    title = t('assistant.card.image', { kind: t(`character.${change.image}`), name });
+  } else if (change.kind === 'image' || change.kind === 'sceneImage') {
+    if (change.kind === 'image') {
+      const name = project.characters.get(change.characterId)?.name ?? change.characterId;
+      title = t('assistant.card.image', { kind: t(`character.${change.image}`), name });
+    } else {
+      const name = project.getScene(change.sceneId)?.title || change.sceneId;
+      title = t('assistant.card.sceneImage', { name });
+    }
     const settings = loadSettings();
     body = (
       <>
@@ -148,7 +153,7 @@ function ChangeCard({ card }: { card: Card }) {
   }
 
   const reason = change.kind === 'scene' ? change.comment : change.reason;
-  const canApply = change.kind !== 'image' || !!card.image;
+  const canApply = !imageShape(change) || !!card.image;
 
   return (
     <article className={`${styles.card} ${done ? styles.cardDone : ''}`} data-assistant-card={change.kind}>

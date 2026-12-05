@@ -171,6 +171,10 @@ export interface AppActions {
   /** Применить предложение помощника (для изображения — с байтами картинки). Возвращает ID сущности или предложения правок. */
   applyAssistantChange(change: AssistantChange, image?: Uint8Array): Promise<string | undefined>;
   clearCharacterImage(id: string, kind: CharacterImageKind): Promise<void>;
+  /** Прикрепить изображение к сцене (в конец списка); возвращает путь файла. */
+  addSceneImage(sceneId: string, bytes: Uint8Array): Promise<string | undefined>;
+  /** Убрать изображение из сцены (файл — в корзину проекта). */
+  removeSceneImage(sceneId: string, path: string): Promise<void>;
   /** Новая карта из изображения; выбирается в виде «Мир». */
   createMap(name: string, bytes: Uint8Array): Promise<string>;
   updateMap(id: string, patch: { name?: string; placeId?: string | null }): Promise<void>;
@@ -263,6 +267,13 @@ export function createAppStore(deps: StoreDeps) {
         saving = undefined;
       });
       await saving;
+    };
+
+    /** Список изображений сцены поменялся на диске — переносим его в открытый черновик, не трогая правки. */
+    const syncDraftImages = (sceneId: string): void => {
+      const d = get().draft;
+      const s = get().project?.getScene(sceneId);
+      if (d && s && d.id === sceneId) set({ draft: { ...d, images: s.images } });
     };
 
     const structural = async (fn: (p: Project) => Promise<unknown>): Promise<void> => {
@@ -760,11 +771,28 @@ export function createAppStore(deps: StoreDeps) {
           id = (await applyChange(p, change, image ? { image } : {})).id;
         });
         if (change.kind === 'scene') await get().loadProposals();
+        if (change.kind === 'sceneImage') syncDraftImages(change.sceneId);
         return id;
       },
 
       async clearCharacterImage(id, kind) {
         await structural((p) => p.clearCharacterImage(id, kind));
+      },
+
+      async addSceneImage(sceneId, bytes) {
+        await get().flush();
+        let path: string | undefined;
+        await structural(async (p) => {
+          path = await p.addSceneImage(sceneId, bytes);
+        });
+        syncDraftImages(sceneId);
+        return path;
+      },
+
+      async removeSceneImage(sceneId, path) {
+        await get().flush();
+        await structural((p) => p.removeSceneImage(sceneId, path));
+        syncDraftImages(sceneId);
       },
 
       async createMap(name, bytes) {

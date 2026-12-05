@@ -4,6 +4,7 @@ import { localized, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import { readableOn } from '../styles/contrast';
 import styles from './Inspector.module.css';
+import { SceneImages } from './SceneImages';
 
 type TextKey = 'synopsis' | 'goal' | 'conflict' | 'outcome' | 'storyDate' | 'beat';
 
@@ -156,6 +157,8 @@ export function SceneTab() {
           )}
         </select>
       </label>
+
+      <SceneImages sceneId={draft.id} images={draft.images ?? []} />
 
       {project.meta.arcs.length > 0 && (
         <fieldset className={styles.field}>

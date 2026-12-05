@@ -28,6 +28,7 @@ import {
   CHARACTER_ASSETS_DIR,
   type CharacterImageKind,
   MAP_ASSETS_DIR,
+  SCENE_ASSETS_DIR,
   checkImage,
   clampUnit,
   isAssetPath,
@@ -752,6 +753,32 @@ export class Project {
     return next;
   }
 
+  /** Добавляет изображение к сцене (в конец списка). Возвращает путь нового файла. */
+  async addSceneImage(sceneId: string, bytes: Uint8Array): Promise<string> {
+    const scene = this.getScene(sceneId);
+    if (!scene) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+    const path = await this.writeImage(SCENE_ASSETS_DIR, sceneId, bytes);
+    await this.saveScene({ ...structuredClone(scene), images: [...(scene.images ?? []), path] });
+    return path;
+  }
+
+  /** Убирает изображение из сцены (файл — в корзину `.pero/trash`, если на него больше никто не ссылается). */
+  async removeSceneImage(sceneId: string, path: string): Promise<void> {
+    const scene = this.getScene(sceneId);
+    if (!scene) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+    if (!scene.images?.includes(path)) return;
+    await this.saveScene({ ...structuredClone(scene), images: scene.images.filter((p) => p !== path) });
+    await this.trashAsset(path);
+  }
+
+  /**
+   * Переносит изображение в корзину, если на него больше никто не ссылается
+   * (например, после того как приложение убрало его из открытой сцены и сохранило её).
+   */
+  async trashUnusedAsset(path: string): Promise<void> {
+    await this.trashAsset(path);
+  }
+
   // ---------- Карты ----------
 
   /** Карты проекта (повреждённые записи в project.json пропускаются). */
@@ -903,7 +930,8 @@ export class Project {
     if (!isAssetPath(path)) return;
     const used =
       [...this.characters.values()].some((c) => c.portrait === path || c.fullBody === path) ||
-      this.maps.some((m) => m.image === path);
+      this.maps.some((m) => m.image === path) ||
+      [...this.scenes.values()].some((s) => s.images?.includes(path));
     if (used || !(await this.fs.exists(path))) return;
     await this.fs.mkdir(TRASH_DIR);
     await this.fs.rename(path, `${TRASH_DIR}/${path.slice(path.lastIndexOf('/') + 1)}`);

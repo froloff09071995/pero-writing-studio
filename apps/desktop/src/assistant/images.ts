@@ -11,11 +11,16 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function size(kind: CharacterImageKind): { width: number; height: number } {
-  return kind === 'portrait' ? { width: 768, height: 768 } : { width: 640, height: 1024 };
+/** Что рисуем: портрет, персонаж в полный рост или сцену (обстановку) — от этого зависят пропорции. */
+export type ImageShape = CharacterImageKind | 'scene';
+
+function size(kind: ImageShape): { width: number; height: number } {
+  if (kind === 'portrait') return { width: 768, height: 768 };
+  if (kind === 'scene') return { width: 1152, height: 768 };
+  return { width: 640, height: 1024 };
 }
 
-async function openai(s: AssistantSettings, prompt: string, kind: CharacterImageKind, signal: AbortSignal) {
+async function openai(s: AssistantSettings, prompt: string, kind: ImageShape, signal: AbortSignal) {
   const res = await httpFetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.openaiKey.trim()}` },
@@ -23,7 +28,7 @@ async function openai(s: AssistantSettings, prompt: string, kind: CharacterImage
       model: s.openaiModel.trim() || 'gpt-image-1',
       prompt,
       n: 1,
-      size: kind === 'portrait' ? '1024x1024' : '1024x1536',
+      size: kind === 'portrait' ? '1024x1024' : kind === 'scene' ? '1536x1024' : '1024x1536',
     }),
     signal,
   });
@@ -38,7 +43,7 @@ async function openai(s: AssistantSettings, prompt: string, kind: CharacterImage
 }
 
 /** Automatic1111 и Forge (запуск с `--api`). */
-async function a1111(s: AssistantSettings, prompt: string, kind: CharacterImageKind, signal: AbortSignal) {
+async function a1111(s: AssistantSettings, prompt: string, kind: ImageShape, signal: AbortSignal) {
   const res = await httpFetch(`${trimUrl(s.sdUrl)}/sdapi/v1/txt2img`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -51,7 +56,7 @@ async function a1111(s: AssistantSettings, prompt: string, kind: CharacterImageK
 }
 
 /** Простейший граф ComfyUI: checkpoint → текст → KSampler → декодер → сохранение. */
-export function comfyWorkflow(ckpt: string, prompt: string, kind: CharacterImageKind, seed: number) {
+export function comfyWorkflow(ckpt: string, prompt: string, kind: ImageShape, seed: number) {
   const { width, height } = size(kind);
   return {
     '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: ckpt } },
@@ -87,7 +92,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
     });
   });
 
-async function comfy(s: AssistantSettings, prompt: string, kind: CharacterImageKind, signal: AbortSignal) {
+async function comfy(s: AssistantSettings, prompt: string, kind: ImageShape, signal: AbortSignal) {
   const base = trimUrl(s.sdUrl);
   let ckpt = s.comfyCheckpoint.trim();
   if (!ckpt) {
@@ -131,7 +136,7 @@ async function comfy(s: AssistantSettings, prompt: string, kind: CharacterImageK
 export async function generateImage(
   s: AssistantSettings,
   prompt: string,
-  kind: CharacterImageKind,
+  kind: ImageShape,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
   try {

@@ -7,7 +7,7 @@ import { NodeFsAdapter } from '@pero/core/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from '../store/store';
 import type { ChatBackend, TurnHooks } from './chat';
-import { createAssistant, currentFocus, imageErrorText } from './session';
+import { createAssistant, currentFocus, imageErrorText, imageShape } from './session';
 import { AssistantError, DEFAULT_SETTINGS, isLocalUrl, jsonOrThrow } from './settings';
 
 const EXAMPLE = fileURLToPath(new URL('../../../../examples/lighthouse', import.meta.url));
@@ -138,6 +138,39 @@ describe('помощник в приложении', () => {
     const vera = (await Project.open(new NodeFsAdapter(dir))).characters.get('ch_vera')!;
     expect(vera.fear).toBe('Темноты');
     expect(vera.portrait).toBeTruthy();
+  });
+
+  it('изображение к сцене: помощник предлагает, автор создаёт и прикрепляет; правки текста не теряются', async () => {
+    const { dir, app, a, items } = await setup((h) => {
+      h.onChange(h.runTool('propose_scene_image', { sceneId: 's1', prompt: 'lamp room at night' }).change!);
+    });
+    await app.getState().selectScene('s1');
+    expect(currentFocus(app.getState())).toEqual({ kind: 'scene', id: 's1' });
+    await a.send('нарисуй фонарную');
+    const [card] = items()[1]!.cards;
+    expect(card!.change.kind).toBe('sceneImage');
+    expect(imageShape(card!.change)).toBe('scene');
+    expect(card!.prompt).toBe('lamp room at night');
+
+    // Автор печатает, пока картинка создаётся.
+    app.getState().editText(`${app.getState().draft!.text}
+Новая строка.`);
+    await a.generate(card!.id);
+    await a.apply(card!.id);
+    expect(items()[1]!.cards[0]!.status).toBe('applied');
+    const [img] = app.getState().draft!.images!;
+    expect(img).toMatch(/^assets\/scenes\/s1-/);
+    expect(app.getState().draft!.text).toContain('Новая строка.');
+    await app.getState().flush();
+    const disk = await fsp.readFile(path.join(dir, 'scenes/s1.md'), 'utf8');
+    expect(disk).toContain(img);
+    expect(disk).toContain('Новая строка.');
+
+    // Из файла и удаление — через store.
+    const second = await app.getState().addSceneImage('s1', PNG);
+    expect(app.getState().draft!.images).toEqual([img, second]);
+    await app.getState().removeSceneImage('s1', img!);
+    expect(app.getState().draft!.images).toEqual([second]);
   });
 
   it('ошибка провайдера показывается в ответе, а «Новый разговор» очищает чат', async () => {

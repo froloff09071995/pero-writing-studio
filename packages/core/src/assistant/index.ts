@@ -67,6 +67,7 @@ export type AssistantChange =
   | { kind: 'character'; id?: string; patch: CharacterPatch; reason?: string }
   | { kind: 'world'; id?: string; patch: WorldPatch; reason?: string }
   | { kind: 'image'; characterId: string; image: CharacterImageKind; prompt: string; reason?: string }
+  | { kind: 'sceneImage'; sceneId: string; prompt: string; reason?: string }
   | { kind: 'scene'; sceneId: string; edits: { find: string; replace: string }[]; comment?: string };
 
 /** Описание инструмента в виде JSON Schema — его понимают и Claude, и OpenAI-совместимые модели. */
@@ -185,6 +186,23 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     },
   },
   {
+    name: 'propose_scene_image',
+    description:
+      'Предложить изображение к сцене: комната, место действия, обстановка, важный предмет, вид из окна. ' +
+      'Напиши подробный промпт для генератора картинок на английском по тексту сцены и описанию места из мира: ' +
+      'что в кадре, эпоха, время суток, свет, настроение, стиль; без текста и подписей на изображении; ' +
+      'людей — только если автор просит. Автор сам запустит генерацию и решит, прикреплять ли картинку к сцене.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: str('ID сцены'),
+        prompt: str('Промпт на английском'),
+        reason: str('Коротко: что будет на картинке'),
+      },
+      required: ['sceneId', 'prompt'],
+    },
+  },
+  {
     name: 'propose_scene_edits',
     description:
       'Предложить правки текста сцены: каждая — точный фрагмент find (как в тексте) и замена replace. ' +
@@ -212,6 +230,7 @@ export const PROPOSE_TOOLS = new Set([
   'propose_character',
   'propose_world_entry',
   'propose_image',
+  'propose_scene_image',
   'propose_scene_edits',
 ]);
 
@@ -327,6 +346,8 @@ export function assistantSystemPrompt(project: Project, uiLang: 'ru' | 'en'): st
       'опираясь на то, что уже есть в карточке и в тексте книги; не противоречь известным фактам. ' +
       'Когда просят картинку, фото или портрет — вызови propose_image с подробным английским промптом по внешности из карточки ' +
       '(если внешности нет — сначала предложи её через propose_character, в том же ответе). ' +
+      'Когда просят картинку к сцене (комнату, место, обстановку, предмет) — вызови propose_scene_image; ' +
+      'прочитай сцену (read_scene) и описание места (get_world_entry), если их нет в контексте. ' +
       'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно.',
     'ID бери только из списков ниже или из ответов инструментов; не выдумывай. Если нужно больше сведений — читай через get_*, read_scene, search.',
     `Персонажи:\n${chars || '(пока нет)'}`,
@@ -366,7 +387,9 @@ export function focusContext(project: Project, focus: AssistantFocus): string {
       const sel = focus.selection?.trim()
         ? `\nАвтор выделил фрагмент:\n«${focus.selection.slice(0, 4000)}»`
         : '';
-      return `Автор работает над сценой ${s.id}:\n${JSON.stringify(clean(meta))}\nТекст:\n${body}${sel}`;
+      const place = s.place ? project.world.get(s.place) : undefined;
+      const where = place ? `\nМесто действия ${place.id}:\n${JSON.stringify(worldCard(place))}` : '';
+      return `Автор работает над сценой ${s.id}:\n${JSON.stringify(clean(meta))}${where}\nТекст:\n${body}${sel}`;
     }
     default:
       return '';
@@ -471,6 +494,19 @@ export function runAssistantTool(project: Project, name: string, input: unknown)
           }),
         };
       }
+      case 'propose_scene_image': {
+        const sceneId = reqText(a.sceneId, 'sceneId', 200);
+        if (!project.getScene(sceneId)) throw new AssistantInputError(`Сцена ${sceneId} не найдена`);
+        return {
+          content: SHOWN,
+          change: clean<AssistantChange>({
+            kind: 'sceneImage',
+            sceneId,
+            prompt: reqText(a.prompt, 'prompt', 4000).trim(),
+            reason: optText(a.reason, 'reason', 2000),
+          }),
+        };
+      }
       case 'propose_scene_edits': {
         const sceneId = reqText(a.sceneId, 'sceneId', 200);
         const scene = project.getScene(sceneId);
@@ -564,6 +600,11 @@ export async function applyAssistantChange(
       if (!opts.image) throw new AssistantInputError('Нет изображения');
       const c = await project.setCharacterImage(change.characterId, change.image, opts.image);
       return { id: c.id };
+    }
+    case 'sceneImage': {
+      if (!opts.image) throw new AssistantInputError('Нет изображения');
+      await project.reloadPath(`scenes/${change.sceneId}.md`);
+      return { id: await project.addSceneImage(change.sceneId, opts.image) };
     }
     case 'scene': {
       await project.reloadPath(`scenes/${change.sceneId}.md`);

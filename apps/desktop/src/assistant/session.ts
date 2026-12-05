@@ -12,6 +12,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { getLang, t } from '../i18n';
 import { MAP_PREFIX, type App } from '../store/store';
 import type { ChatBackend, ErrorKey } from './chat';
+import type { ImageShape } from './images';
 import { type AssistantSettings, AssistantError } from './settings';
 
 /**
@@ -57,6 +58,13 @@ export interface ChatItem {
   error?: string;
 }
 
+/** Предложение картинки (персонажа или сцены) и её пропорции; для остальных предложений — undefined. */
+export function imageShape(change: AssistantChange): ImageShape | undefined {
+  if (change.kind === 'image') return change.image;
+  if (change.kind === 'sceneImage') return 'scene';
+  return undefined;
+}
+
 export interface AssistantState {
   items: ChatItem[];
   busy: boolean;
@@ -66,12 +74,7 @@ export interface AssistantDeps {
   app: StoreApi<App>;
   settings(): AssistantSettings;
   backend(s: AssistantSettings): ChatBackend;
-  generate(
-    s: AssistantSettings,
-    prompt: string,
-    kind: 'portrait' | 'fullBody',
-    signal: AbortSignal,
-  ): Promise<Uint8Array>;
+  generate(s: AssistantSettings, prompt: string, kind: ImageShape, signal: AbortSignal): Promise<Uint8Array>;
   selection?(): string;
 }
 
@@ -179,7 +182,7 @@ export function createAssistant(deps: AssistantDeps) {
                 id: nextId('c'),
                 change,
                 status: 'pending',
-                ...(change.kind === 'image' ? { prompt: change.prompt } : {}),
+                ...(change.kind === 'image' || change.kind === 'sceneImage' ? { prompt: change.prompt } : {}),
               },
             ],
           })),
@@ -211,7 +214,7 @@ export function createAssistant(deps: AssistantDeps) {
   function apply(cardId: string): Promise<void> {
     const card = findCard(cardId);
     if (!card || card.status !== 'pending' || card.applying) return applying;
-    if (card.change.kind === 'image' && !card.image) return applying;
+    if (imageShape(card.change) && !card.image) return applying;
     patchCard(cardId, (c) => ({ ...c, applying: true }));
     applying = applying.then(async () => {
       const cur = findCard(cardId);
@@ -244,14 +247,17 @@ export function createAssistant(deps: AssistantDeps) {
 
   async function generate(cardId: string): Promise<void> {
     const card = findCard(cardId);
-    if (!card || card.change.kind !== 'image' || card.generating || card.status !== 'pending') return;
-    const prompt = (card.prompt ?? card.change.prompt).trim();
+    if (!card || card.generating || card.status !== 'pending') return;
+    const { change } = card;
+    if (change.kind !== 'image' && change.kind !== 'sceneImage') return;
+    const prompt = (card.prompt ?? change.prompt).trim();
     if (!prompt) return;
     const ctl = new AbortController();
     imageAborts.set(cardId, ctl);
     patchCard(cardId, (c) => ({ ...c, generating: true, error: undefined }));
     try {
-      const image = await deps.generate(deps.settings(), prompt, card.change.image, ctl.signal);
+      const shape = change.kind === 'image' ? change.image : 'scene';
+      const image = await deps.generate(deps.settings(), prompt, shape, ctl.signal);
       if (!ctl.signal.aborted) patchCard(cardId, (c) => ({ ...c, image, generating: false }));
     } catch (e) {
       const msg =

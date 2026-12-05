@@ -46,6 +46,7 @@ const SCENE_SPEC: Spec = {
   outcome: text,
   synopsis: text,
   plannedWords: { kind: 'number' },
+  images: list,
 };
 
 const CHARACTER_SPEC: Spec = {
@@ -179,6 +180,7 @@ export function sceneFromMd(meta: Record<string, unknown>, body: string, fallbac
     outcome: s(k.outcome),
     synopsis: s(k.synopsis),
     plannedWords: n(k.plannedWords),
+    images: Array.isArray(k.images) ? l(k.images) : undefined,
     extra,
     text: body,
   };

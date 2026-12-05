@@ -69,6 +69,8 @@ export interface Scene {
   synopsis?: string;
   /** Плановый объём в словах (для ленты рукописи, пока сцена пуста). */
   plannedWords?: number;
+  /** Изображения сцены (обстановка, комнаты, предметы): пути внутри `assets/scenes/`. */
+  images?: string[];
   extra: Extra;
   text: string;
 }
