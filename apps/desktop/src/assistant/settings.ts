@@ -90,8 +90,30 @@ export function trimUrl(url: string): string {
  * Запросы помощника идут через Tauri (Rust): у локальных серверов нет заголовков CORS для окна
  * приложения. Вне Tauri (тесты, браузер при разработке) — обычный fetch.
  */
-export const httpFetch: typeof fetch = (input, init) =>
-  '__TAURI_INTERNALS__' in window ? tauriFetch(input as string | URL | Request, init) : fetch(input, init);
+export const httpFetch: typeof fetch = async (input, init) => {
+  if (!('__TAURI_INTERNALS__' in window)) return fetch(input, init);
+  try {
+    return await tauriFetch(input as string | URL | Request, init);
+  } catch (e) {
+    throw asNetworkError(e, init?.signal);
+  }
+};
+
+/**
+ * Плагин Tauri сообщает о недоступном сервере обычной ошибкой (строкой или Error) («error sending request for url…»),
+ * а `fetch` — `TypeError`. Приводим к `TypeError`, чтобы помощник показал «нет связи с сервером».
+ * Отмену (кнопка «Стоп») не трогаем.
+ */
+export function asNetworkError(e: unknown, signal?: AbortSignal | null): unknown {
+  if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError') || e instanceof TypeError) {
+    return e;
+  }
+  const message = e instanceof Error ? e.message : String(e);
+  // Прочие ошибки (например, адрес вне разрешённых) показываем как есть.
+  return /error sending request|connection refused|timed out|dns error/i.test(message)
+    ? new TypeError(message)
+    : e;
+}
 
 export class AssistantError extends Error {
   /** HTTP-статус ответа сервера, если ошибка пришла от него. */

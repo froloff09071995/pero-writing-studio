@@ -653,7 +653,7 @@ export const en: Record<MessageKey, string> = {
   'assistant.err.badKey': 'The Claude key was rejected. Check it in the assistant settings.',
   'assistant.err.rateLimit': 'Too many requests. Wait a minute and try again.',
   'assistant.err.noConnection':
-    'Cannot reach the model server. Check the internet or that the local server is running.',
+    'Cannot reach the model server. Local model: start LM Studio (or Ollama) and turn on its server. Claude: check your internet connection.',
   'assistant.err.noModel': 'No model is loaded on the local server.',
   'assistant.err.tooManySteps': 'The model called tools for too long; try a simpler request.',
   'assistant.settings.save': 'Save',

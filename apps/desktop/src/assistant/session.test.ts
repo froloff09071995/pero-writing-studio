@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createAppStore } from '../store/store';
 import type { ChatBackend, TurnHooks } from './chat';
 import { createAssistant, currentFocus, imageErrorText, imageShape } from './session';
-import { AssistantError, DEFAULT_SETTINGS, isLocalUrl, jsonOrThrow } from './settings';
+import { AssistantError, DEFAULT_SETTINGS, asNetworkError, isLocalUrl, jsonOrThrow } from './settings';
 
 const EXAMPLE = fileURLToPath(new URL('../../../../examples/lighthouse', import.meta.url));
 const dirs: string[] = [];
@@ -195,6 +195,19 @@ describe('помощник в приложении', () => {
     // Другие ошибки и другие генераторы — без подсказки.
     expect(imageErrorText(err, { ...comfy, image: 'a1111' })).toBe('ComfyUI: HTTP 403');
     expect(imageErrorText(new AssistantError('ComfyUI: HTTP 500', 500), comfy)).toBe('ComfyUI: HTTP 500');
+  });
+
+  it('недоступный сервер (ошибка плагина Tauri) — как сетевая ошибка fetch, отмена и прочее — как есть', () => {
+    const down = asNetworkError('error sending request for url (http://localhost:1234/v1/chat/completions)');
+    expect(down).toBeInstanceOf(TypeError);
+    expect(asNetworkError(new Error('error sending request for url (x)'))).toBeInstanceOf(TypeError);
+    const ctl = new AbortController();
+    ctl.abort();
+    const err = new Error('error sending request for url (x)');
+    expect(asNetworkError(err, ctl.signal)).toBe(err);
+    expect(asNetworkError('url not allowed on the configured scope')).toBe(
+      'url not allowed on the configured scope',
+    );
   });
 
   it('локальные серверы — только на этом компьютере', () => {
