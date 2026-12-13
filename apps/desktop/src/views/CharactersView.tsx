@@ -7,11 +7,14 @@ import {
   characterUsage,
   relationshipGraph,
 } from '@pero/core';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { freeVideo } from '../assistant/freevideo';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n';
+import { isMobile } from '../platform/native';
 import { appStore, useApp } from '../store/app-store';
 import { ListInput, TextField } from './fields';
+import { FreeVideoViews } from './FreeVideoViews';
 import { useAnalysis, useDraft } from './hooks';
 import { pickImageFile, useAssetUrl } from './images';
 import { RelationGraph } from './RelationGraph';
@@ -273,12 +276,31 @@ function Avatar({ c }: { c: Character }) {
   );
 }
 
+/** Кнопка «Виды из FreeVideo» — только если FreeVideo установлен на этом компьютере (не в телефоне и не в браузере). */
+function useFreeVideoInstalled(): boolean {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (isMobile() || !('__TAURI_INTERNALS__' in window)) return;
+    freeVideo
+      .info()
+      .then((i) => alive && setOk(i.installed))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return ok;
+}
+
 function Profile({ id }: { id: string }) {
   const project = useApp((s) => s.project)!;
   useApp((s) => s.rev);
   const stored = project.characters.get(id);
   const save = useCallback((c: Character) => appStore.getState().saveCharacter(c), []);
   const [c, edit] = useDraft(stored, save);
+  const [fv, setFv] = useState(false);
+  const fvEnabled = useFreeVideoInstalled();
   // Граф строится по сохранённым персонажам (после автосохранения); он маленький, считаем на каждый рендер.
   const graph = relationshipGraph(project);
   if (!c) return null;
@@ -302,7 +324,19 @@ function Profile({ id }: { id: string }) {
       <div className={styles.images}>
         <ImageSlot id={id} kind="portrait" path={c.portrait} onChange={(p) => edit({ portrait: p })} />
         <ImageSlot id={id} kind="fullBody" path={c.fullBody} onChange={(p) => edit({ fullBody: p })} />
+        {fvEnabled && (
+          <button className={`btn ${styles.fvOpen}`} data-fv-open onClick={() => setFv(true)}>
+            {t('freevideo.open')}
+          </button>
+        )}
       </div>
+      {fv && (
+        <FreeVideoViews
+          character={c}
+          onPicked={(kind, p) => edit({ [kind]: p })}
+          onClose={() => setFv(false)}
+        />
+      )}
       <div className={styles.fields}>
         <label className={styles.field}>
           <span>{t('character.role')}</span>

@@ -1,3 +1,4 @@
+mod freevideo;
 mod git;
 
 use std::path::PathBuf;
@@ -57,6 +58,9 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
             sidecar_path,
+            freevideo::freevideo_info,
+            freevideo::freevideo_call,
+            freevideo::freevideo_file,
             git::git_status,
             git::git_init,
             git::git_set_remote,

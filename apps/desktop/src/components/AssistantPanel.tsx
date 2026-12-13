@@ -2,6 +2,7 @@ import { type AssistantFocus, changeFields } from '@pero/core';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { assistant } from '../assistant/instance';
+import { freeVideo } from '../assistant/freevideo';
 import { type Card, type ChatItem, currentFocus, imageShape } from '../assistant/session';
 import {
   type AssistantSettings,
@@ -38,6 +39,33 @@ const SUGGESTIONS: Record<AssistantFocus['kind'], MessageKey[]> = {
   scene: ['assistant.ask.weak', 'assistant.ask.style', 'assistant.ask.sceneImage'],
   project: ['assistant.ask.missing', 'assistant.ask.newCharacter'],
 };
+
+/** Найден ли FreeVideo и запущен ли он (адрес и токен «Перо» берёт из его папки само). */
+function FreeVideoStatus() {
+  const [info, setInfo] = useState<{ installed: boolean; running: boolean }>();
+  useEffect(() => {
+    let alive = true;
+    freeVideo
+      .info()
+      .then((i) => alive && setInfo(i))
+      .catch(() => alive && setInfo({ installed: false, running: false }));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const key = !info
+    ? 'freevideo.status.checking'
+    : !info.installed
+      ? 'freevideo.status.missing'
+      : info.running
+        ? 'freevideo.status.running'
+        : 'freevideo.status.stopped';
+  return (
+    <p className={styles.muted} data-freevideo-status={key}>
+      {t(key)} {t('assistant.settings.freevideoHint')}
+    </p>
+  );
+}
 
 function fieldLabel(kind: 'character' | 'world', field: string): string {
   const key = `${kind}.${field}`;
@@ -319,8 +347,10 @@ function SettingsDialog({ onClose }: { onClose(): void }) {
               <option value="openai">{t('assistant.settings.image.openai')}</option>
               <option value="a1111">{t('assistant.settings.image.a1111')}</option>
               <option value="comfyui">{t('assistant.settings.image.comfyui')}</option>
+              <option value="freevideo">{t('assistant.settings.image.freevideo')}</option>
             </select>
           </label>
+          {s.image === 'freevideo' && <FreeVideoStatus />}
           {s.image === 'openai' && (
             <>
               <label>

@@ -14,8 +14,8 @@ export interface AssistantSettings {
   localUrl: string;
   /** Пусто — первая модель из списка сервера. */
   localModel: string;
-  /** Чем рисовать: OpenAI по ключу, Automatic1111/Forge, ComfyUI или ничем. */
-  image: 'none' | 'openai' | 'a1111' | 'comfyui';
+  /** Чем рисовать: OpenAI по ключу, Automatic1111/Forge, ComfyUI, FreeVideo или ничем. */
+  image: 'none' | 'openai' | 'a1111' | 'comfyui' | 'freevideo';
   openaiKey: string;
   openaiModel: string;
   /** Адрес Automatic1111/Forge (запуск с --api) или ComfyUI. */
@@ -66,7 +66,7 @@ export function chatReady(s: AssistantSettings): boolean {
 export function imageReady(s: AssistantSettings): boolean {
   if (s.image === 'openai') return s.openaiKey.trim().length > 0;
   if (s.image === 'a1111' || s.image === 'comfyui') return isLocalUrl(s.sdUrl);
-  return false;
+  return s.image === 'freevideo'; // адрес и токен FreeVideo «Перо» находит само
 }
 
 /**

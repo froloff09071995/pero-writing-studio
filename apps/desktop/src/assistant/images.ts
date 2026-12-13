@@ -1,4 +1,5 @@
 import type { CharacterImageKind } from '@pero/core';
+import { freeVideo } from './freevideo';
 import { type AssistantSettings, AssistantError, httpFetch, jsonOrThrow, trimUrl } from './settings';
 
 /** Без надписей, водяных знаков и уродств — общий «негативный» промпт для Stable Diffusion. */
@@ -147,6 +148,8 @@ export async function generateImage(
         return await a1111(s, prompt, kind, signal);
       case 'comfyui':
         return await comfy(s, prompt, kind, signal);
+      case 'freevideo':
+        return await freeVideo.image(prompt, kind, signal);
       default:
         throw new AssistantError('none');
     }
