@@ -77,6 +77,7 @@ function valueText(field: string, v: string | undefined): string | undefined {
   if (v === undefined) return undefined;
   if (field === 'role' && hasKey(`role.${v}`)) return t(`role.${v}` as MessageKey);
   if (field === 'type' && hasKey(`wtype.${v}`)) return t(`wtype.${v}` as MessageKey);
+  if (field === 'outcomeType' && hasKey(`scene.outcome.${v}`)) return t(`scene.outcome.${v}` as MessageKey);
   return v;
 }
 
@@ -130,8 +131,8 @@ function ChangeCard({ card }: { card: Card }) {
         {fields.map((f) => (
           <div key={f.field}>
             <dt>{fieldLabel('scene', f.field)}</dt>
-            {f.before && !done && <dd className={styles.before}>{f.before}</dd>}
-            <dd className={styles.after}>{f.after ?? t('assistant.card.cleared')}</dd>
+            {f.before && !done && <dd className={styles.before}>{valueText(f.field, f.before)}</dd>}
+            <dd className={styles.after}>{valueText(f.field, f.after) ?? t('assistant.card.cleared')}</dd>
           </div>
         ))}
         {fields.length === 0 && <p className={styles.muted}>{t('assistant.card.same')}</p>}

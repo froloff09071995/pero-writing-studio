@@ -6,6 +6,7 @@ import {
   PROJECT_FILE,
   type Project,
   ProposalError,
+  SCENE_OUTCOMES,
   SCENE_STATUSES,
   type Scene,
   SceneConflictError,
@@ -44,6 +45,11 @@ const sceneMetaShape = {
   goal: text('Цель сцены'),
   conflict: text('Конфликт'),
   outcome: text('Итог'),
+  outcomeType: z
+    .enum(SCENE_OUTCOMES)
+    .nullable()
+    .optional()
+    .describe('Вид итога: yes — да; yesBut — да, но; no — нет; noAnd — нет, и'),
   synopsis: text('Синопсис'),
   plannedWords: z.number().int().min(0).nullable().optional(),
 };

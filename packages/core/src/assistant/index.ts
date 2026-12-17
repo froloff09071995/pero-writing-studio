@@ -15,6 +15,8 @@ import {
   CHARACTER_ROLES,
   type Character,
   type CharacterRole,
+  SCENE_OUTCOMES,
+  type SceneOutcome,
   WORLD_TYPES,
   type WorldEntry,
   type WorldType,
@@ -68,7 +70,9 @@ export interface WorldPatch {
 /** Поля сцены по схеме «цель → конфликт → исход» (Суэйн), которые помощник может предложить. */
 export const SCENE_META_FIELDS = ['goal', 'conflict', 'outcome'] as const;
 export type SceneMetaField = (typeof SCENE_META_FIELDS)[number];
-export type SceneMetaPatch = Partial<Record<SceneMetaField, string>>;
+export interface SceneMetaPatch extends Partial<Record<SceneMetaField, string>> {
+  outcomeType?: SceneOutcome;
+}
 
 /** Предложение помощника. Ничего не меняется, пока автор не нажмёт «Применить». */
 export type AssistantChange =
@@ -227,7 +231,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     description:
       'Предложить поля сцены «Цель», «Конфликт» и «Исход» по её тексту (схема Суэйна, руководство 3.1 и 2.8). ' +
       'goal — чего хочет персонаж точки зрения в этой сцене (конкретно, достижимо в сцене); ' +
-      'conflict — что или кто ему мешает; outcome — чем кончилось, лучше в форме «да, но…» или «нет, и…». ' +
+      'conflict — что или кто ему мешает; outcome — чем кончилось; outcomeType — вид исхода (yesBut и noAnd двигают сюжет лучше, чем просто yes или no). ' +
       'Передавай только поля, которые нужно задать или изменить; каждое — одна-две фразы. Автор применит или отклонит.',
     input_schema: {
       type: 'object',
@@ -239,7 +243,13 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
           properties: {
             goal: str('Цель персонажа в сцене'),
             conflict: str('Что мешает'),
-            outcome: str('Исход: «да, но…», «нет, и…», «да» или «нет» с пояснением'),
+            outcome: str('Исход: что произошло, одна-две фразы'),
+            outcomeType: {
+              type: 'string',
+              enum: [...SCENE_OUTCOMES],
+              description:
+                'Вид исхода: yes — да, цель достигнута; yesBut — да, но (новая проблема); no — нет; noAnd — нет, и стало хуже',
+            },
           },
         },
         reason: str('Коротко: на что опирался'),
@@ -351,14 +361,21 @@ export function parseCharacterPatch(raw: unknown): CharacterPatch {
 /** Поля «цель / конфликт / исход» от модели: непустые строки, другие поля — ошибка. */
 export function parseSceneMetaPatch(raw: unknown): SceneMetaPatch {
   const f = obj(raw, 'fields');
-  const unknown = Object.keys(f).filter((k) => !(SCENE_META_FIELDS as readonly string[]).includes(k));
+  const allowed = [...SCENE_META_FIELDS, 'outcomeType'];
+  const unknown = Object.keys(f).filter((k) => !allowed.includes(k));
   if (unknown.length) {
     throw new AssistantInputError(
-      `Неизвестные поля сцены: ${unknown.join(', ')}; можно ${SCENE_META_FIELDS.join(', ')}`,
+      `Неизвестные поля сцены: ${unknown.join(', ')}; можно ${allowed.join(', ')}`,
     );
   }
-  const patch: SceneMetaPatch = {};
-  for (const k of SCENE_META_FIELDS) patch[k] = optText(f[k], k, 2000)?.trim() || undefined;
+  const txt = (k: SceneMetaField) => optText(f[k], k, 2000)?.trim() || undefined;
+  // Порядок — как в карточке: цель, конфликт, вид итога, итог.
+  const patch: SceneMetaPatch = {
+    goal: txt('goal'),
+    conflict: txt('conflict'),
+    outcomeType: oneOf(f.outcomeType, SCENE_OUTCOMES, 'outcomeType'),
+    outcome: txt('outcome'),
+  };
   const out = clean(patch);
   if (Object.keys(out).length === 0) throw new AssistantInputError('Нет ни одного поля для изменения');
   return out;
@@ -411,7 +428,7 @@ export function assistantSystemPrompt(project: Project, uiLang: 'ru' | 'en'): st
       'Когда просят картинку к сцене (комнату, место, обстановку, предмет) — вызови propose_scene_image; ' +
       'прочитай сцену (read_scene) и описание места (get_world_entry), если их нет в контексте. ' +
       'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно. ' +
-      'Когда просят заполнить цель, конфликт или исход сцены — прочитай сцену и предложи их через propose_scene_meta.',
+      'Когда просят заполнить цель, конфликт или исход сцены — прочитай сцену и предложи их через propose_scene_meta (с видом исхода outcomeType).',
     'ID бери только из списков ниже или из ответов инструментов; не выдумывай. Если нужно больше сведений — читай через get_*, read_scene, search.',
     craftPrompt(),
     `Персонажи:\n${chars || '(пока нет)'}`,

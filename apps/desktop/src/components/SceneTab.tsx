@@ -1,4 +1,11 @@
-import { SCENE_STATUSES, type Scene, getTemplate, sceneChecklist, untaggedMentions } from '@pero/core';
+import {
+  SCENE_OUTCOMES,
+  SCENE_STATUSES,
+  type Scene,
+  getTemplate,
+  sceneChecklist,
+  untaggedMentions,
+} from '@pero/core';
 import { type CSSProperties, useMemo } from 'react';
 import { assistant } from '../assistant/instance';
 import { chatReady, loadSettings } from '../assistant/settings';
@@ -232,7 +239,35 @@ export function SceneTab() {
 
       {text('goal', t('scene.goal'), true, t('scene.goalHint'))}
       {text('conflict', t('scene.conflict'), true, t('scene.conflictHint'))}
-      {text('outcome', t('scene.outcome'), true, t('scene.outcomeHint'))}
+      <fieldset className={styles.field}>
+        <legend>{t('scene.outcome')}</legend>
+        <div className={styles.arcs} role="group" aria-label={t('scene.outcomeType')}>
+          {SCENE_OUTCOMES.map((o) => {
+            const on = draft.outcomeType === o;
+            return (
+              <button
+                key={o}
+                type="button"
+                className={`${styles.arc} ${on ? styles.arcOn : ''}`}
+                aria-pressed={on}
+                style={{ '--arc': 'var(--accent)' } as CSSProperties}
+                title={t(`scene.outcomeHint.${o}`)}
+                onClick={() => edit({ outcomeType: on ? undefined : o })}
+                data-outcome={o}
+              >
+                {t(`scene.outcome.${o}`)}
+              </button>
+            );
+          })}
+        </div>
+        <textarea
+          rows={2}
+          aria-label={t('scene.outcome')}
+          value={draft.outcome ?? ''}
+          placeholder={t('scene.outcomeHint')}
+          onChange={(e) => edit({ outcome: opt(e.target.value) })}
+        />
+      </fieldset>
       <div className={styles.rowGap}>
         <button className="btn" onClick={fillWithAssistant} data-scene-meta-assistant>
           {t('scene.metaAssistant')}

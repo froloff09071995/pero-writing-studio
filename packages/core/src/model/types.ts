@@ -3,6 +3,10 @@
 export const SCENE_STATUSES = ['idea', 'outline', 'draft', 'revised', 'final'] as const;
 export type SceneStatus = (typeof SCENE_STATUSES)[number];
 
+/** Вид исхода сцены: «да», «да, но», «нет», «нет, и» (циклы «попытка — неудача»). */
+export const SCENE_OUTCOMES = ['yes', 'yesBut', 'no', 'noAnd'] as const;
+export type SceneOutcome = (typeof SCENE_OUTCOMES)[number];
+
 export const CHARACTER_ROLES = ['protagonist', 'antagonist', 'main', 'secondary', 'episodic'] as const;
 export type CharacterRole = (typeof CHARACTER_ROLES)[number];
 
@@ -66,6 +70,8 @@ export interface Scene {
   goal?: string;
   conflict?: string;
   outcome?: string;
+  /** Вид исхода: да / да, но / нет / нет, и. Пояснение — в `outcome`. */
+  outcomeType?: SceneOutcome;
   synopsis?: string;
   /** Плановый объём в словах (для ленты рукописи, пока сцена пуста). */
   plannedWords?: number;

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   type AssistantChange,
+  sceneChecklist,
   PROPOSE_TOOLS,
   Project,
   applyAssistantChange,
@@ -87,5 +88,54 @@ describe('помощник: цель, конфликт и исход сцены'
     await expect(
       applyAssistantChange(p, { kind: 'sceneMeta', sceneId: 'нет', patch: { goal: 'x' } }),
     ).rejects.toThrow();
+  });
+
+  it('вид исхода: помощник предлагает outcomeType, неверное значение — ошибка', async () => {
+    const { fs, p } = await open();
+    const r = runAssistantTool(p, 'propose_scene_meta', {
+      sceneId: 's1',
+      fields: { outcomeType: 'noAnd', outcome: 'Кабель перерезан, а Ильдар лжёт' },
+    });
+    expect(r.change).toMatchObject({ patch: { outcomeType: 'noAnd' } });
+    expect(changeFields(p, r.change!).map((f) => f.field)).toEqual(['outcomeType', 'outcome']);
+    expect(
+      runAssistantTool(p, 'propose_scene_meta', { sceneId: 's1', fields: { outcomeType: 'maybe' } }).content,
+    ).toMatch(/outcomeType: одно из yes, yesBut, no, noAnd/);
+    await applyAssistantChange(p, r.change!);
+    expect((await Project.open(fs)).getScene('s1')!.outcomeType).toBe('noAnd');
+  });
+});
+
+describe('вид исхода сцены в файле', () => {
+  it('пишется в frontmatter и читается обратно; без него поля в файле нет', async () => {
+    const { dir, fs, p } = await open();
+    const s = p.getScene('s2')!;
+    expect(s.outcomeType).toBeUndefined();
+    await p.saveScene({ ...s, outcomeType: 'yesBut' });
+    expect(await fsp.readFile(path.join(dir, 'scenes/s2.md'), 'utf8')).toContain('outcomeType: yesBut');
+    expect((await Project.open(fs)).getScene('s2')!.outcomeType).toBe('yesBut');
+    await p.saveScene({ ...s, outcomeType: undefined });
+    expect(await fsp.readFile(path.join(dir, 'scenes/s2.md'), 'utf8')).not.toContain('outcomeType');
+  });
+
+  it('незнакомое значение не теряется: уходит в extra и пишется обратно', async () => {
+    const { dir, fs } = await open();
+    const file = path.join(dir, 'scenes/s2.md');
+    const raw = await fsp.readFile(file, 'utf8');
+    await fsp.writeFile(file, raw.replace(/^---\n/, '---\noutcomeType: может быть\n'));
+    const p = await Project.open(fs);
+    const s = p.getScene('s2')!;
+    expect(s.outcomeType).toBeUndefined();
+    expect(s.extra.outcomeType).toBe('может быть');
+    await p.saveScene({ ...s, title: `${s.title}!` });
+    expect(await fsp.readFile(file, 'utf8')).toContain('outcomeType: может быть');
+  });
+
+  it('чек-лист: итог есть, если выбран вид исхода', async () => {
+    const { p } = await open();
+    const s = { ...p.getScene('s2')!, outcome: undefined };
+    const done = (x: typeof s) => sceneChecklist(x).find((i) => i.key === 'outcome')!.done;
+    expect(done({ ...s, outcomeType: undefined })).toBe(false);
+    expect(done({ ...s, outcomeType: 'no' })).toBe(true);
   });
 });

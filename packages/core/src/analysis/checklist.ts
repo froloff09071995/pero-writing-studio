@@ -17,7 +17,7 @@ export function sceneChecklist(scene: Scene): ChecklistItem[] {
     pov: filled(scene.pov),
     goal: filled(scene.goal),
     conflict: filled(scene.conflict),
-    outcome: filled(scene.outcome),
+    outcome: filled(scene.outcome) || !!scene.outcomeType,
     characters: scene.characters.length > 0 || filled(scene.pov),
     arcs: scene.arcs.length > 0,
   };

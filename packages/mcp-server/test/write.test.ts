@@ -137,6 +137,18 @@ describe('MCP: запись', () => {
     expect(await fs.readText('scenes/s1.md')).toContain('mood: тревога');
   });
 
+  it('update_scene_meta: вид итога — да / да, но / нет / нет, и; null очищает', async () => {
+    const { fs, call } = await setup();
+    await call('update_scene_meta', {
+      id: 's6',
+      patch: { outcomeType: 'yesBut', outcome: 'Нашла, но поздно' },
+    });
+    expect((await Project.open(fs)).getScene('s6')!.outcomeType).toBe('yesBut');
+    await expect(call('update_scene_meta', { id: 's6', patch: { outcomeType: 'maybe' } })).rejects.toThrow();
+    await call('update_scene_meta', { id: 's6', patch: { outcomeType: null } });
+    expect((await Project.open(fs)).getScene('s6')!.outcomeType).toBeUndefined();
+  });
+
   it('структура: том, глава, сцена, перенос', async () => {
     const { fs, call } = await setup();
     const v = await call('create_volume', { title: 'Том 3' });

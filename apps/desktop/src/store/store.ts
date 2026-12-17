@@ -281,7 +281,9 @@ export function createAppStore(deps: StoreDeps) {
       const d = get().draft;
       const s = get().project?.getScene(sceneId);
       if (d && s && d.id === sceneId) {
-        set({ draft: { ...d, goal: s.goal, conflict: s.conflict, outcome: s.outcome } });
+        set({
+          draft: { ...d, goal: s.goal, conflict: s.conflict, outcome: s.outcome, outcomeType: s.outcomeType },
+        });
       }
     };
 
