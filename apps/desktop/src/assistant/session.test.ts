@@ -140,6 +140,33 @@ describe('помощник в приложении', () => {
     expect(vera.portrait).toBeTruthy();
   });
 
+  it('цель, конфликт и исход: помощник предлагает, «Применить» обновляет открытую сцену, текст не теряется', async () => {
+    const { dir, app, a, items } = await setup((h) => {
+      h.onChange(
+        h.runTool('propose_scene_meta', {
+          sceneId: 's1',
+          fields: { goal: 'Зажечь фонарь', conflict: 'Шторм', outcome: 'Да, но фонарь гаснет' },
+        }).change!,
+      );
+    });
+    await app.getState().selectScene('s1');
+    await a.send('заполни цель, конфликт и исход');
+    const [card] = items()[1]!.cards;
+    expect(card!.change.kind).toBe('sceneMeta');
+
+    app.getState().editText(`${app.getState().draft!.text}\nЕщё строка.`);
+    await a.apply(card!.id);
+    expect(items()[1]!.cards[0]!.status).toBe('applied');
+    expect(items()[1]!.cards[0]!.fields!.map((f) => f.field)).toEqual(['goal', 'conflict', 'outcome']);
+    const d = app.getState().draft!;
+    expect([d.goal, d.conflict, d.outcome]).toEqual(['Зажечь фонарь', 'Шторм', 'Да, но фонарь гаснет']);
+    expect(d.text).toContain('Ещё строка.');
+    await app.getState().flush();
+    const disk = await fsp.readFile(path.join(dir, 'scenes/s1.md'), 'utf8');
+    expect(disk).toContain('Да, но фонарь гаснет');
+    expect(disk).toContain('Ещё строка.');
+  });
+
   it('изображение к сцене: помощник предлагает, автор создаёт и прикрепляет; правки текста не теряются', async () => {
     const { dir, app, a, items } = await setup((h) => {
       h.onChange(h.runTool('propose_scene_image', { sceneId: 's1', prompt: 'lamp room at night' }).change!);

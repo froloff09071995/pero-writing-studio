@@ -65,12 +65,18 @@ export interface WorldPatch {
   notes?: string;
 }
 
+/** Поля сцены по схеме «цель → конфликт → исход» (Суэйн), которые помощник может предложить. */
+export const SCENE_META_FIELDS = ['goal', 'conflict', 'outcome'] as const;
+export type SceneMetaField = (typeof SCENE_META_FIELDS)[number];
+export type SceneMetaPatch = Partial<Record<SceneMetaField, string>>;
+
 /** Предложение помощника. Ничего не меняется, пока автор не нажмёт «Применить». */
 export type AssistantChange =
   | { kind: 'character'; id?: string; patch: CharacterPatch; reason?: string }
   | { kind: 'world'; id?: string; patch: WorldPatch; reason?: string }
   | { kind: 'image'; characterId: string; image: CharacterImageKind; prompt: string; reason?: string }
   | { kind: 'sceneImage'; sceneId: string; prompt: string; reason?: string }
+  | { kind: 'sceneMeta'; sceneId: string; patch: SceneMetaPatch; reason?: string }
   | { kind: 'scene'; sceneId: string; edits: { find: string; replace: string }[]; comment?: string };
 
 /** Описание инструмента в виде JSON Schema — его понимают и Claude, и OpenAI-совместимые модели. */
@@ -217,6 +223,31 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     },
   },
   {
+    name: 'propose_scene_meta',
+    description:
+      'Предложить поля сцены «Цель», «Конфликт» и «Исход» по её тексту (схема Суэйна, руководство 3.1 и 2.8). ' +
+      'goal — чего хочет персонаж точки зрения в этой сцене (конкретно, достижимо в сцене); ' +
+      'conflict — что или кто ему мешает; outcome — чем кончилось, лучше в форме «да, но…» или «нет, и…». ' +
+      'Передавай только поля, которые нужно задать или изменить; каждое — одна-две фразы. Автор применит или отклонит.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: str('ID сцены'),
+        fields: {
+          type: 'object',
+          description: 'Только поля, которые нужно задать или изменить',
+          properties: {
+            goal: str('Цель персонажа в сцене'),
+            conflict: str('Что мешает'),
+            outcome: str('Исход: «да, но…», «нет, и…», «да» или «нет» с пояснением'),
+          },
+        },
+        reason: str('Коротко: на что опирался'),
+      },
+      required: ['sceneId', 'fields'],
+    },
+  },
+  {
     name: 'propose_scene_edits',
     description:
       'Предложить правки текста сцены: каждая — точный фрагмент find (как в тексте) и замена replace. ' +
@@ -245,6 +276,7 @@ export const PROPOSE_TOOLS = new Set([
   'propose_world_entry',
   'propose_image',
   'propose_scene_image',
+  'propose_scene_meta',
   'propose_scene_edits',
 ]);
 
@@ -316,6 +348,22 @@ export function parseCharacterPatch(raw: unknown): CharacterPatch {
   return out;
 }
 
+/** Поля «цель / конфликт / исход» от модели: непустые строки, другие поля — ошибка. */
+export function parseSceneMetaPatch(raw: unknown): SceneMetaPatch {
+  const f = obj(raw, 'fields');
+  const unknown = Object.keys(f).filter((k) => !(SCENE_META_FIELDS as readonly string[]).includes(k));
+  if (unknown.length) {
+    throw new AssistantInputError(
+      `Неизвестные поля сцены: ${unknown.join(', ')}; можно ${SCENE_META_FIELDS.join(', ')}`,
+    );
+  }
+  const patch: SceneMetaPatch = {};
+  for (const k of SCENE_META_FIELDS) patch[k] = optText(f[k], k, 2000)?.trim() || undefined;
+  const out = clean(patch);
+  if (Object.keys(out).length === 0) throw new AssistantInputError('Нет ни одного поля для изменения');
+  return out;
+}
+
 export function parseWorldPatch(raw: unknown): WorldPatch {
   const f = obj(raw, 'fields');
   const known = new Set(['name', 'type', 'aliases', ...WORLD_TEXT_FIELDS]);
@@ -362,7 +410,8 @@ export function assistantSystemPrompt(project: Project, uiLang: 'ru' | 'en'): st
       '(если внешности нет — сначала предложи её через propose_character, в том же ответе). ' +
       'Когда просят картинку к сцене (комнату, место, обстановку, предмет) — вызови propose_scene_image; ' +
       'прочитай сцену (read_scene) и описание места (get_world_entry), если их нет в контексте. ' +
-      'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно.',
+      'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно. ' +
+      'Когда просят заполнить цель, конфликт или исход сцены — прочитай сцену и предложи их через propose_scene_meta.',
     'ID бери только из списков ниже или из ответов инструментов; не выдумывай. Если нужно больше сведений — читай через get_*, read_scene, search.',
     craftPrompt(),
     `Персонажи:\n${chars || '(пока нет)'}`,
@@ -533,6 +582,19 @@ export function runAssistantTool(project: Project, name: string, input: unknown)
           }),
         };
       }
+      case 'propose_scene_meta': {
+        const sceneId = reqText(a.sceneId, 'sceneId', 200);
+        if (!project.getScene(sceneId)) throw new AssistantInputError(`Сцена ${sceneId} не найдена`);
+        return {
+          content: SHOWN,
+          change: clean<AssistantChange>({
+            kind: 'sceneMeta',
+            sceneId,
+            patch: parseSceneMetaPatch(a.fields),
+            reason: optText(a.reason, 'reason', 2000),
+          }),
+        };
+      }
       case 'propose_scene_edits': {
         const sceneId = reqText(a.sceneId, 'sceneId', 200);
         const scene = project.getScene(sceneId);
@@ -581,6 +643,12 @@ function show(v: unknown): string | undefined {
 
 /** Поля, которые изменит предложение (без совпадающих). */
 export function changeFields(project: Project, change: AssistantChange): FieldChange[] {
+  if (change.kind === 'sceneMeta') {
+    const scene = project.getScene(change.sceneId) as Record<string, unknown> | undefined;
+    return Object.entries(change.patch)
+      .map(([field, v]) => ({ field, before: show(scene?.[field]), after: show(v) }))
+      .filter((f) => f.before !== f.after);
+  }
   if (change.kind !== 'character' && change.kind !== 'world') return [];
   const found = change.id
     ? change.kind === 'character'
@@ -631,6 +699,13 @@ export async function applyAssistantChange(
       if (!opts.image) throw new AssistantInputError('Нет изображения');
       await project.reloadPath(`scenes/${change.sceneId}.md`);
       return { id: await project.addSceneImage(change.sceneId, opts.image) };
+    }
+    case 'sceneMeta': {
+      await project.reloadPath(`scenes/${change.sceneId}.md`);
+      const scene = project.getScene(change.sceneId);
+      if (!scene) throw new AssistantInputError(`Сцена ${change.sceneId} не найдена`);
+      await project.saveScene({ ...scene, ...change.patch });
+      return { id: scene.id };
     }
     case 'scene': {
       await project.reloadPath(`scenes/${change.sceneId}.md`);

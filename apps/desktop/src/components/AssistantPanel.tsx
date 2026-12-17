@@ -36,7 +36,7 @@ function focusLabel(f: AssistantFocus): string {
 const SUGGESTIONS: Record<AssistantFocus['kind'], MessageKey[]> = {
   character: ['assistant.ask.look', 'assistant.ask.portrait', 'assistant.ask.depth'],
   world: ['assistant.ask.place', 'assistant.ask.details'],
-  scene: ['assistant.ask.weak', 'assistant.ask.style', 'assistant.ask.sceneImage'],
+  scene: ['assistant.ask.sceneMeta', 'assistant.ask.weak', 'assistant.ask.style', 'assistant.ask.sceneImage'],
   project: ['assistant.ask.missing', 'assistant.ask.newCharacter'],
 };
 
@@ -67,7 +67,7 @@ function FreeVideoStatus() {
   );
 }
 
-function fieldLabel(kind: 'character' | 'world', field: string): string {
+function fieldLabel(kind: 'character' | 'world' | 'scene', field: string): string {
   const key = `${kind}.${field}`;
   if (field === 'aliases') return t('assistant.field.aliases');
   return hasKey(key) ? t(key) : field;
@@ -115,6 +115,23 @@ function ChangeCard({ card }: { card: Card }) {
             <dt>{fieldLabel(change.kind as 'character' | 'world', f.field)}</dt>
             {f.before && !done && <dd className={styles.before}>{valueText(f.field, f.before)}</dd>}
             <dd className={styles.after}>{valueText(f.field, f.after) ?? t('assistant.card.cleared')}</dd>
+          </div>
+        ))}
+        {fields.length === 0 && <p className={styles.muted}>{t('assistant.card.same')}</p>}
+      </dl>
+    );
+  } else if (change.kind === 'sceneMeta') {
+    title = t('assistant.card.sceneMeta', {
+      name: project.getScene(change.sceneId)?.title || change.sceneId,
+    });
+    const fields = done && card.fields ? card.fields : changeFields(project, change);
+    body = (
+      <dl className={styles.fields}>
+        {fields.map((f) => (
+          <div key={f.field}>
+            <dt>{fieldLabel('scene', f.field)}</dt>
+            {f.before && !done && <dd className={styles.before}>{f.before}</dd>}
+            <dd className={styles.after}>{f.after ?? t('assistant.card.cleared')}</dd>
           </div>
         ))}
         {fields.length === 0 && <p className={styles.muted}>{t('assistant.card.same')}</p>}

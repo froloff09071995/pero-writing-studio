@@ -276,6 +276,15 @@ export function createAppStore(deps: StoreDeps) {
       if (d && s && d.id === sceneId) set({ draft: { ...d, images: s.images } });
     };
 
+    /** Цель, конфликт и исход открытой сцены изменил помощник — переносим их в черновик. */
+    const syncDraftMeta = (sceneId: string): void => {
+      const d = get().draft;
+      const s = get().project?.getScene(sceneId);
+      if (d && s && d.id === sceneId) {
+        set({ draft: { ...d, goal: s.goal, conflict: s.conflict, outcome: s.outcome } });
+      }
+    };
+
     const structural = async (fn: (p: Project) => Promise<unknown>): Promise<void> => {
       const p = get().project;
       if (!p) return;
@@ -772,6 +781,7 @@ export function createAppStore(deps: StoreDeps) {
         });
         if (change.kind === 'scene') await get().loadProposals();
         if (change.kind === 'sceneImage') syncDraftImages(change.sceneId);
+        if (change.kind === 'sceneMeta') syncDraftMeta(change.sceneId);
         return id;
       },
 

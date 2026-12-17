@@ -1,5 +1,7 @@
 import { SCENE_STATUSES, type Scene, getTemplate, sceneChecklist, untaggedMentions } from '@pero/core';
 import { type CSSProperties, useMemo } from 'react';
+import { assistant } from '../assistant/instance';
+import { chatReady, loadSettings } from '../assistant/settings';
 import { localized, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import { readableOn } from '../styles/contrast';
@@ -41,7 +43,12 @@ export function SceneTab() {
     <label className={styles.field}>
       <span>{label}</span>
       {multiline ? (
-        <textarea rows={2} value={draft[key] ?? ''} onChange={(e) => edit({ [key]: opt(e.target.value) })} />
+        <textarea
+          rows={2}
+          value={draft[key] ?? ''}
+          placeholder={placeholder}
+          onChange={(e) => edit({ [key]: opt(e.target.value) })}
+        />
       ) : (
         <input
           type="text"
@@ -52,6 +59,14 @@ export function SceneTab() {
       )}
     </label>
   );
+
+  /** Открыть помощника и попросить заполнить цель, конфликт и исход по тексту сцены. */
+  const fillWithAssistant = () => {
+    appStore.getState().setUi({ assistant: true });
+    if (chatReady(loadSettings()) && !assistant.store.getState().busy) {
+      void assistant.send(t('assistant.ask.sceneMeta'));
+    }
+  };
 
   const addCharacter = (id: string) => {
     if (id && !draft.characters.includes(id)) edit({ characters: [...draft.characters, id] });
@@ -215,9 +230,14 @@ export function SceneTab() {
         )}
       </div>
 
-      {text('goal', t('scene.goal'))}
-      {text('conflict', t('scene.conflict'))}
-      {text('outcome', t('scene.outcome'))}
+      {text('goal', t('scene.goal'), true, t('scene.goalHint'))}
+      {text('conflict', t('scene.conflict'), true, t('scene.conflictHint'))}
+      {text('outcome', t('scene.outcome'), true, t('scene.outcomeHint'))}
+      <div className={styles.rowGap}>
+        <button className="btn" onClick={fillWithAssistant} data-scene-meta-assistant>
+          {t('scene.metaAssistant')}
+        </button>
+      </div>
     </div>
   );
 }
