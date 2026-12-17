@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "desktop": "pnpm --filter @pero/desktop tauri dev",
     "sidecar": "node scripts/build-sidecar.mjs",
+    "craft-guide": "node scripts/craft-guide.mjs",
     "big-project": "node packages/core/test/big-project.ts"
   },
   "devDependencies": {

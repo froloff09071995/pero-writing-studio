@@ -5,3 +5,4 @@ apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
 examples
 SPEC.md
+packages/core/src/assistant/craft-guide.gen.ts

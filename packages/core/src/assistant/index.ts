@@ -19,6 +19,9 @@ import {
   type WorldEntry,
   type WorldType,
 } from '../model/types.js';
+import { craftPrompt, craftSection, craftTopics } from './craft.js';
+
+export { type CraftTopic, craftMemo, craftPrompt, craftSection, craftTopics } from './craft.js';
 
 /** На что смотрит автор, когда пишет в чат. */
 export type AssistantFocus =
@@ -142,6 +145,17 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     name: 'search',
     description: 'Поиск по тексту сцен, персонажам, миру и заметкам.',
     input_schema: { type: 'object', properties: { query: str('Что искать') }, required: ['query'] },
+  },
+  {
+    name: 'get_craft_guide',
+    description:
+      'Тема из руководства по ремеслу писателя (лор, сюжет и структура, сцены, персонажи, приёмы, советы известных авторов). ' +
+      'topic — номер раздела («2») или подраздела («3.1») из списка тем в инструкции.',
+    input_schema: {
+      type: 'object',
+      properties: { topic: str('Номер темы, например «3.1»') },
+      required: ['topic'],
+    },
   },
   {
     name: 'propose_character',
@@ -350,6 +364,7 @@ export function assistantSystemPrompt(project: Project, uiLang: 'ru' | 'en'): st
       'прочитай сцену (read_scene) и описание места (get_world_entry), если их нет в контексте. ' +
       'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно.',
     'ID бери только из списков ниже или из ответов инструментов; не выдумывай. Если нужно больше сведений — читай через get_*, read_scene, search.',
+    craftPrompt(),
     `Персонажи:\n${chars || '(пока нет)'}`,
     `Мир:\n${world || '(пока нет)'}`,
   ].join('\n\n');
@@ -441,6 +456,17 @@ export function runAssistantTool(project: Project, name: string, input: unknown)
       case 'search': {
         const r = search(project, reqText(a.query, 'query', 500), { limit: 20 });
         return { content: JSON.stringify(r) };
+      }
+      case 'get_craft_guide': {
+        const topic = reqText(a.topic, 'topic', 20);
+        const text = craftSection(topic);
+        if (!text) {
+          const ids = craftTopics()
+            .map((t) => t.id)
+            .join(', ');
+          throw new AssistantInputError(`Нет темы ${topic}; есть: ${ids}`);
+        }
+        return { content: text };
       }
       case 'propose_character': {
         const id = optText(a.id, 'id', 200);
