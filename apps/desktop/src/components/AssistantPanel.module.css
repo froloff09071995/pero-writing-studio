@@ -232,3 +232,73 @@
   gap: 6px;
   align-items: center;
 }
+
+/* Статус помощника: связь с моделью чата и с генератором картинок. */
+.status {
+  margin: 0 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.statusSummary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.statusMore {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.statusBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.statusBody p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.statusBody .row {
+  justify-content: flex-start;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 2px;
+  background: var(--line);
+  vertical-align: middle;
+}
+
+.dotOk {
+  background: var(--add);
+}
+
+.dotWarn {
+  background: #d99a26;
+}
+
+.dotDown {
+  background: var(--danger);
+}
+
+.dotOff {
+  background: var(--muted);
+}

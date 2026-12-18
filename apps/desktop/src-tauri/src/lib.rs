@@ -1,5 +1,6 @@
 mod freevideo;
 mod git;
+mod lmstudio;
 
 use std::path::PathBuf;
 
@@ -61,6 +62,8 @@ pub fn run() {
             freevideo::freevideo_info,
             freevideo::freevideo_call,
             freevideo::freevideo_file,
+            lmstudio::lmstudio_info,
+            lmstudio::lmstudio_run,
             git::git_status,
             git::git_init,
             git::git_set_remote,

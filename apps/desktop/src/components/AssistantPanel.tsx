@@ -16,6 +16,7 @@ import {
 import { type MessageKey, hasKey, t } from '../i18n';
 import { appStore, useApp } from '../store/app-store';
 import styles from './AssistantPanel.module.css';
+import { AssistantStatus } from './AssistantStatus';
 import { Modal } from './Modal';
 
 function focusLabel(f: AssistantFocus): string {
@@ -433,7 +434,7 @@ export function AssistantPanel() {
   const focus = currentFocus(appStore.getState());
   const [text, setText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [, setSettingsRev] = useState(0);
+  const [settingsRev, setSettingsRev] = useState(0);
   const ready = chatReady(loadSettings());
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -485,6 +486,7 @@ export function AssistantPanel() {
       <p className={styles.focus} data-assistant-focus={focus.kind}>
         {focusLabel(focus)}
       </p>
+      {ready && <AssistantStatus rev={settingsRev} />}
 
       <div className={styles.list} ref={list} aria-live="polite">
         {!ready ? (
