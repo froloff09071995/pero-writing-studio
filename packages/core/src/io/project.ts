@@ -19,6 +19,7 @@ import type {
   ProjectMeta,
   Scene,
   ScenePosition,
+  Shot,
   VolumeNode,
   WorldEntry,
   WorldMap,
@@ -29,6 +30,7 @@ import {
   type CharacterImageKind,
   MAP_ASSETS_DIR,
   SCENE_ASSETS_DIR,
+  SHOT_ASSETS_DIR,
   checkImage,
   clampUnit,
   isAssetPath,
@@ -380,6 +382,115 @@ export class Project {
     if (!loc) throw new ProjectError(`Глава ${chapterId} не найдена`);
     loc.chapter.title = title;
     await this.saveMeta();
+  }
+
+  /** Короткий пересказ тома или главы; пустая строка или `null` убирает его из project.json. */
+  async setSynopsis(kind: 'volume' | 'chapter', id: string, synopsis: string | null): Promise<void> {
+    const node =
+      kind === 'volume' ? this.meta.volumes.find((v) => v.id === id) : this.findChapter(id)?.chapter;
+    if (!node)
+      throw new ProjectError(
+        `${kind === 'volume' ? 'Том' : 'Глава'} ${id} не найден${kind === 'volume' ? '' : 'а'}`,
+      );
+    const text = synopsis?.trim();
+    if (text) node.synopsis = text;
+    else delete node.synopsis;
+    await this.saveMeta();
+  }
+
+  // ---------- Кадры сцены ----------
+
+  /** Новый ID кадра, которого ещё нет в сцене. */
+  newShotId(scene: Pick<Scene, 'shots'>): string {
+    for (;;) {
+      const id = newId('shot', 6);
+      if (!scene.shots?.some((s) => s.id === id)) return id;
+    }
+  }
+
+  private requireScene(sceneId: string): Scene {
+    const scene = this.getScene(sceneId);
+    if (!scene) throw new ProjectError(`Сцена ${sceneId} не найдена`);
+    return scene;
+  }
+
+  private requireShot(scene: Scene, shotId: string): Shot {
+    const shot = scene.shots?.find((s) => s.id === shotId);
+    if (!shot) throw new ProjectError(`Кадр ${shotId} не найден в сцене ${scene.id}`);
+    return shot;
+  }
+
+  /** Добавляет кадры в сцену (по умолчанию в конец). Возвращает новые кадры с ID. */
+  async addShots(sceneId: string, shots: Omit<Shot, 'id'>[], position?: number): Promise<Shot[]> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const list = scene.shots ?? [];
+    const added: Shot[] = [];
+    for (const init of shots) {
+      const shot: Shot = { ...init, id: this.newShotId({ shots: [...list, ...added] }) };
+      added.push(shot);
+    }
+    const at = position === undefined ? list.length : Math.max(0, Math.min(position, list.length));
+    list.splice(at, 0, ...added);
+    await this.saveScene({ ...scene, shots: list });
+    return added;
+  }
+
+  /** Меняет название или описание кадра (`null` или пустая строка убирает поле). */
+  async updateShot(
+    sceneId: string,
+    shotId: string,
+    patch: { title?: string | null; description?: string | null },
+  ): Promise<void> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const shot = this.requireShot(scene, shotId);
+    for (const key of ['title', 'description'] as const) {
+      const v = patch[key];
+      if (v === undefined) continue;
+      if (v === null || !v.trim()) delete shot[key];
+      else shot[key] = v;
+    }
+    await this.saveScene(scene);
+  }
+
+  /** Переносит кадр на позицию внутри сцены. */
+  async moveShot(sceneId: string, shotId: string, position: number): Promise<void> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const shot = this.requireShot(scene, shotId);
+    const rest = scene.shots!.filter((s) => s.id !== shotId);
+    rest.splice(Math.max(0, Math.min(position, rest.length)), 0, shot);
+    await this.saveScene({ ...scene, shots: rest });
+  }
+
+  /** Убирает кадр; его картинка уходит в корзину, если на неё больше никто не ссылается. */
+  async removeShot(sceneId: string, shotId: string): Promise<void> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const shot = this.requireShot(scene, shotId);
+    const rest = scene.shots!.filter((s) => s.id !== shotId);
+    await this.saveScene({ ...scene, shots: rest.length ? rest : undefined });
+    await this.trashAsset(shot.image);
+  }
+
+  /** Ставит картинку кадра (прежняя — в корзину). Возвращает путь нового файла. */
+  async setShotImage(sceneId: string, shotId: string, bytes: Uint8Array): Promise<string> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const shot = this.requireShot(scene, shotId);
+    const path = await this.writeImage(SHOT_ASSETS_DIR, `${sceneId}-${shotId}`, bytes);
+    const old = shot.image;
+    shot.image = path;
+    await this.saveScene(scene);
+    await this.trashAsset(old);
+    return path;
+  }
+
+  /** Убирает картинку кадра (файл — в корзину). */
+  async clearShotImage(sceneId: string, shotId: string): Promise<void> {
+    const scene = structuredClone(this.requireScene(sceneId));
+    const shot = this.requireShot(scene, shotId);
+    const old = shot.image;
+    if (!old) return;
+    delete shot.image;
+    await this.saveScene(scene);
+    await this.trashAsset(old);
   }
 
   // ---------- Настройки проекта ----------
@@ -931,7 +1042,9 @@ export class Project {
     const used =
       [...this.characters.values()].some((c) => c.portrait === path || c.fullBody === path) ||
       this.maps.some((m) => m.image === path) ||
-      [...this.scenes.values()].some((s) => s.images?.includes(path));
+      [...this.scenes.values()].some(
+        (s) => s.images?.includes(path) || s.shots?.some((sh) => sh.image === path),
+      );
     if (used || !(await this.fs.exists(path))) return;
     await this.fs.mkdir(TRASH_DIR);
     await this.fs.rename(path, `${TRASH_DIR}/${path.slice(path.lastIndexOf('/') + 1)}`);

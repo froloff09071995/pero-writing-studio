@@ -5,6 +5,7 @@ export const ASSETS_DIR = 'assets';
 export const CHARACTER_ASSETS_DIR = `${ASSETS_DIR}/characters`;
 export const MAP_ASSETS_DIR = `${ASSETS_DIR}/maps`;
 export const SCENE_ASSETS_DIR = `${ASSETS_DIR}/scenes`;
+export const SHOT_ASSETS_DIR = `${ASSETS_DIR}/shots`;
 
 /** Изображения персонажа: портрет и полный рост. */
 export const CHARACTER_IMAGE_KINDS = ['portrait', 'fullBody'] as const;

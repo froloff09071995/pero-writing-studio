@@ -9,7 +9,7 @@ import { buildContext } from '../analysis/context.js';
 import { overview } from '../analysis/overview.js';
 import { search } from '../analysis/search.js';
 import { CHARACTER_IMAGE_KINDS, type CharacterImageKind } from '../io/assets.js';
-import type { Project } from '../io/project.js';
+import { PROJECT_FILE, type Project } from '../io/project.js';
 import { type EditInput, createEditProposal, resolveEdits, saveProposal } from '../io/proposals.js';
 import {
   CHARACTER_ROLES,
@@ -30,7 +30,9 @@ export type AssistantFocus =
   | { kind: 'project' }
   | { kind: 'scene'; id: string; selection?: string }
   | { kind: 'character'; id: string }
-  | { kind: 'world'; id: string };
+  | { kind: 'world'; id: string }
+  | { kind: 'volume'; id: string }
+  | { kind: 'chapter'; id: string };
 
 export const CHARACTER_TEXT_FIELDS = [
   'born',
@@ -74,12 +76,29 @@ export interface SceneMetaPatch extends Partial<Record<SceneMetaField, string>> 
   outcomeType?: SceneOutcome;
 }
 
+/** Чей пересказ: тома, главы или сцены (у сцены это поле «Синопсис»). */
+export type SynopsisTarget = 'volume' | 'chapter' | 'scene';
+
+/** Куда добавить новые элементы структуры: в книгу (тома), в том (главы) или в главу (сцены). */
+export type StructureParent =
+  { kind: 'project' } | { kind: 'volume'; id: string } | { kind: 'chapter'; id: string };
+
+/** Новый том, глава или сцена из предложения; вложенные — главы тома или сцены главы. */
+export interface StructureItem {
+  title: string;
+  synopsis?: string;
+  children?: StructureItem[];
+}
+
 /** Предложение помощника. Ничего не меняется, пока автор не нажмёт «Применить». */
 export type AssistantChange =
   | { kind: 'character'; id?: string; patch: CharacterPatch; reason?: string }
   | { kind: 'world'; id?: string; patch: WorldPatch; reason?: string }
   | { kind: 'image'; characterId: string; image: CharacterImageKind; prompt: string; reason?: string }
-  | { kind: 'sceneImage'; sceneId: string; prompt: string; reason?: string }
+  | { kind: 'sceneImage'; sceneId: string; shotId?: string; prompt: string; reason?: string }
+  | { kind: 'synopsis'; target: SynopsisTarget; id: string; synopsis: string; reason?: string }
+  | { kind: 'structure'; parent: StructureParent; items: StructureItem[]; reason?: string }
+  | { kind: 'shots'; sceneId: string; shots: { title?: string; description?: string }[]; reason?: string }
   | { kind: 'sceneMeta'; sceneId: string; patch: SceneMetaPatch; reason?: string }
   | { kind: 'scene'; sceneId: string; edits: { find: string; replace: string }[]; comment?: string };
 
@@ -168,6 +187,81 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     },
   },
   {
+    name: 'get_structure',
+    description:
+      'Структура книги: тома → главы → сцены с ID, названиями, пересказами (synopsis), статусом, объёмом и числом кадров.',
+    input_schema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'propose_synopsis',
+    description:
+      'Предложить короткий пересказ (2–6 предложений) тома, главы или сцены — по её содержимому: для сцены — по тексту, ' +
+      'для главы — по пересказам и текстам её сцен, для тома — по пересказам глав. Автор применит или отклонит.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['volume', 'chapter', 'scene'] },
+        id: str('ID тома, главы или сцены'),
+        synopsis: str('Пересказ'),
+        reason: str('Коротко: на что опирался'),
+      },
+      required: ['kind', 'id', 'synopsis'],
+    },
+  },
+  {
+    name: 'propose_structure',
+    description:
+      'Предложить новые тома, главы или сцены по описанию: parentKind project — тома (в children — их главы, в их children — сцены), ' +
+      'volume — главы этого тома (в children — сцены), chapter — сцены этой главы. У каждого элемента — название и короткий пересказ. ' +
+      'Существующее не меняется: новые элементы добавятся в конец. Автор применит или отклонит.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        parentKind: { type: 'string', enum: ['project', 'volume', 'chapter'] },
+        parentId: str('ID тома или главы (для project не нужен)'),
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: str('Название'),
+              synopsis: str('Короткий пересказ'),
+              children: {
+                type: 'array',
+                items: { type: 'object' },
+                description: 'Вложенные элементы того же вида',
+              },
+            },
+            required: ['title'],
+          },
+        },
+        reason: str('Коротко: замысел'),
+      },
+      required: ['parentKind', 'items'],
+    },
+  },
+  {
+    name: 'propose_shots',
+    description:
+      'Предложить кадры (раскадровку) сцены по её тексту: каждый кадр — короткое название и описание «что в кадре» ' +
+      '(место, кто и что делает, ракурс, свет). Кадры добавятся в конец списка сцены. Автор применит или отклонит.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: str('ID сцены'),
+        shots: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { title: str('Название кадра'), description: str('Что в кадре') },
+          },
+        },
+        reason: str('Коротко: как разбил сцену'),
+      },
+      required: ['sceneId', 'shots'],
+    },
+  },
+  {
     name: 'propose_character',
     description:
       'Предложить новые значения полей персонажа (с id) или нового персонажа (без id, нужно name). ' +
@@ -220,6 +314,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
       type: 'object',
       properties: {
         sceneId: str('ID сцены'),
+        shotId: str('ID кадра сцены, если картинка — для кадра'),
         prompt: str('Промпт на английском'),
         reason: str('Коротко: что будет на картинке'),
       },
@@ -287,6 +382,9 @@ export const PROPOSE_TOOLS = new Set([
   'propose_image',
   'propose_scene_image',
   'propose_scene_meta',
+  'propose_synopsis',
+  'propose_structure',
+  'propose_shots',
   'propose_scene_edits',
 ]);
 
@@ -356,6 +454,68 @@ export function parseCharacterPatch(raw: unknown): CharacterPatch {
   const out = clean(patch);
   if (Object.keys(out).length === 0) throw new AssistantInputError('Нет ни одного поля для изменения');
   return out;
+}
+
+const MAX_STRUCTURE_ITEMS = 100;
+
+/** Новые элементы структуры от модели: глубина ограничена видом родителя, всего — не больше 100. */
+function parseItems(raw: unknown, what: string, depth: number, count: { n: number }): StructureItem[] {
+  if (!Array.isArray(raw) || raw.length === 0)
+    throw new AssistantInputError(`${what}: нужен непустой список`);
+  return raw.map((x, i) => {
+    const o = obj(x, `${what}[${i}]`);
+    if (++count.n > MAX_STRUCTURE_ITEMS) {
+      throw new AssistantInputError(`Слишком много элементов (больше ${MAX_STRUCTURE_ITEMS})`);
+    }
+    const item: StructureItem = {
+      title: reqText(o.title, `${what}[${i}].title`, 200).trim(),
+      synopsis: optText(o.synopsis, `${what}[${i}].synopsis`, 4000)?.trim() || undefined,
+    };
+    if (
+      o.children !== undefined &&
+      o.children !== null &&
+      !(Array.isArray(o.children) && !o.children.length)
+    ) {
+      if (depth <= 1) throw new AssistantInputError(`${what}[${i}].children: у сцен вложенных элементов нет`);
+      item.children = parseItems(o.children, `${what}[${i}].children`, depth - 1, count);
+    }
+    return clean(item);
+  });
+}
+
+function nodeExists(project: Project, kind: SynopsisTarget, id: string): boolean {
+  if (kind === 'scene') return !!project.getScene(id);
+  if (kind === 'chapter') return !!project.findChapter(id);
+  return project.meta.volumes.some((v) => v.id === id);
+}
+
+/** Структура книги для модели: компактно, без текста сцен. */
+export function structureOf(project: Project): unknown {
+  return project.meta.volumes.map((v) =>
+    clean({
+      id: v.id,
+      title: v.title,
+      synopsis: v.synopsis,
+      chapters: v.chapters.map((c) =>
+        clean({
+          id: c.id,
+          title: c.title,
+          synopsis: c.synopsis,
+          scenes: c.scenes.map((id) => {
+            const s = project.getScene(id);
+            return clean({
+              id,
+              title: s?.title,
+              status: s?.status,
+              synopsis: s?.synopsis,
+              words: project.wordCount(id),
+              shots: s?.shots?.length || undefined,
+            });
+          }),
+        }),
+      ),
+    }),
+  );
 }
 
 /** Поля «цель / конфликт / исход» от модели: непустые строки, другие поля — ошибка. */
@@ -428,7 +588,10 @@ export function assistantSystemPrompt(project: Project, uiLang: 'ru' | 'en'): st
       'Когда просят картинку к сцене (комнату, место, обстановку, предмет) — вызови propose_scene_image; ' +
       'прочитай сцену (read_scene) и описание места (get_world_entry), если их нет в контексте. ' +
       'Правки текста сцены — через propose_scene_edits, фрагменты find копируй из текста точно. ' +
-      'Когда просят заполнить цель, конфликт или исход сцены — прочитай сцену и предложи их через propose_scene_meta (с видом исхода outcomeType).',
+      'Когда просят заполнить цель, конфликт или исход сцены — прочитай сцену и предложи их через propose_scene_meta (с видом исхода outcomeType). ' +
+      'Структура книги: том → глава → сцена → кадр (раскадровка сцены). Пересказ тома, главы или сцены по содержимому — propose_synopsis; ' +
+      'новые тома, главы или сцены по описанию — propose_structure; кадры сцены по её тексту — propose_shots; ' +
+      'картинка к кадру — propose_scene_image с shotId. Структуру с ID смотри через get_structure.',
     'ID бери только из списков ниже или из ответов инструментов; не выдумывай. Если нужно больше сведений — читай через get_*, read_scene, search.',
     craftPrompt(),
     `Персонажи:\n${chars || '(пока нет)'}`,
@@ -471,6 +634,25 @@ export function focusContext(project: Project, focus: AssistantFocus): string {
       const place = s.place ? project.world.get(s.place) : undefined;
       const where = place ? `\nМесто действия ${place.id}:\n${JSON.stringify(worldCard(place))}` : '';
       return `Автор работает над сценой ${s.id}:\n${JSON.stringify(clean(meta))}${where}\nТекст:\n${body}${sel}`;
+    }
+    case 'volume': {
+      const v = project.meta.volumes.find((x) => x.id === focus.id);
+      if (!v) return '';
+      const chapters = v.chapters.map((c) =>
+        clean({ id: c.id, title: c.title, synopsis: c.synopsis, scenes: c.scenes.length }),
+      );
+      return `Автор открыл том ${v.id}:\n${JSON.stringify(clean({ title: v.title, synopsis: v.synopsis, chapters }))}`;
+    }
+    case 'chapter': {
+      const loc = project.findChapter(focus.id);
+      if (!loc) return '';
+      const scenes = loc.chapter.scenes.map((id) => {
+        const s = project.getScene(id);
+        return clean({ id, title: s?.title, synopsis: s?.synopsis, words: project.wordCount(id) });
+      });
+      return `Автор открыл главу ${loc.chapter.id} (том ${loc.volume.id} «${loc.volume.title}»):\n${JSON.stringify(
+        clean({ title: loc.chapter.title, synopsis: loc.chapter.synopsis, scenes }),
+      )}`;
     }
     default:
       return '';
@@ -588,13 +770,85 @@ export function runAssistantTool(project: Project, name: string, input: unknown)
       }
       case 'propose_scene_image': {
         const sceneId = reqText(a.sceneId, 'sceneId', 200);
-        if (!project.getScene(sceneId)) throw new AssistantInputError(`Сцена ${sceneId} не найдена`);
+        const scene = project.getScene(sceneId);
+        if (!scene) throw new AssistantInputError(`Сцена ${sceneId} не найдена`);
+        const shotId = optText(a.shotId, 'shotId', 200)?.trim() || undefined;
+        if (shotId && !scene.shots?.some((s) => s.id === shotId)) {
+          throw new AssistantInputError(`Кадр ${shotId} не найден в сцене ${sceneId}`);
+        }
         return {
           content: SHOWN,
           change: clean<AssistantChange>({
             kind: 'sceneImage',
             sceneId,
+            shotId,
             prompt: reqText(a.prompt, 'prompt', 4000).trim(),
+            reason: optText(a.reason, 'reason', 2000),
+          }),
+        };
+      }
+      case 'get_structure':
+        return { content: JSON.stringify(structureOf(project)) };
+      case 'propose_synopsis': {
+        const target = oneOf(a.kind, ['volume', 'chapter', 'scene'] as const, 'kind');
+        if (!target) throw new AssistantInputError('kind: обязательное поле');
+        const id = reqText(a.id, 'id', 200);
+        if (!nodeExists(project, target, id)) throw new AssistantInputError(`${target} ${id} не найден`);
+        return {
+          content: SHOWN,
+          change: clean<AssistantChange>({
+            kind: 'synopsis',
+            target,
+            id,
+            synopsis: reqText(a.synopsis, 'synopsis', 4000).trim(),
+            reason: optText(a.reason, 'reason', 2000),
+          }),
+        };
+      }
+      case 'propose_structure': {
+        const parentKind = oneOf(a.parentKind, ['project', 'volume', 'chapter'] as const, 'parentKind');
+        if (!parentKind) throw new AssistantInputError('parentKind: обязательное поле');
+        let parent: StructureParent = { kind: 'project' };
+        if (parentKind !== 'project') {
+          const id = reqText(a.parentId, 'parentId', 200);
+          if (!nodeExists(project, parentKind, id))
+            throw new AssistantInputError(`${parentKind} ${id} не найден`);
+          parent = { kind: parentKind, id };
+        }
+        const depth = parentKind === 'project' ? 3 : parentKind === 'volume' ? 2 : 1;
+        const count = { n: 0 };
+        const items = parseItems(a.items, 'items', depth, count);
+        return {
+          content: SHOWN,
+          change: clean<AssistantChange>({
+            kind: 'structure',
+            parent,
+            items,
+            reason: optText(a.reason, 'reason', 2000),
+          }),
+        };
+      }
+      case 'propose_shots': {
+        const sceneId = reqText(a.sceneId, 'sceneId', 200);
+        if (!project.getScene(sceneId)) throw new AssistantInputError(`Сцена ${sceneId} не найдена`);
+        if (!Array.isArray(a.shots) || a.shots.length === 0 || a.shots.length > 40) {
+          throw new AssistantInputError('shots: нужен список кадров (1–40)');
+        }
+        const shots = a.shots.map((x, i) => {
+          const o = obj(x, `shots[${i}]`);
+          const shot = clean({
+            title: optText(o.title, `shots[${i}].title`, 200)?.trim() || undefined,
+            description: optText(o.description, `shots[${i}].description`, 2000)?.trim() || undefined,
+          });
+          if (!shot.title && !shot.description) throw new AssistantInputError(`shots[${i}]: пустой кадр`);
+          return shot;
+        });
+        return {
+          content: SHOWN,
+          change: clean<AssistantChange>({
+            kind: 'shots',
+            sceneId,
+            shots,
             reason: optText(a.reason, 'reason', 2000),
           }),
         };
@@ -660,6 +914,16 @@ function show(v: unknown): string | undefined {
 
 /** Поля, которые изменит предложение (без совпадающих). */
 export function changeFields(project: Project, change: AssistantChange): FieldChange[] {
+  if (change.kind === 'synopsis') {
+    const before =
+      change.target === 'scene'
+        ? project.getScene(change.id)?.synopsis
+        : change.target === 'chapter'
+          ? project.findChapter(change.id)?.chapter.synopsis
+          : project.meta.volumes.find((v) => v.id === change.id)?.synopsis;
+    const f = { field: 'synopsis', before: show(before), after: show(change.synopsis) };
+    return f.before === f.after ? [] : [f];
+  }
   if (change.kind === 'sceneMeta') {
     const scene = project.getScene(change.sceneId) as Record<string, unknown> | undefined;
     return Object.entries(change.patch)
@@ -715,7 +979,29 @@ export async function applyAssistantChange(
     case 'sceneImage': {
       if (!opts.image) throw new AssistantInputError('Нет изображения');
       await project.reloadPath(`scenes/${change.sceneId}.md`);
+      if (change.shotId) return { id: await project.setShotImage(change.sceneId, change.shotId, opts.image) };
       return { id: await project.addSceneImage(change.sceneId, opts.image) };
+    }
+    case 'synopsis': {
+      if (change.target === 'scene') {
+        await project.reloadPath(`scenes/${change.id}.md`);
+        const scene = project.getScene(change.id);
+        if (!scene) throw new AssistantInputError(`Сцена ${change.id} не найдена`);
+        await project.saveScene({ ...scene, synopsis: change.synopsis });
+      } else {
+        await project.reloadPath(PROJECT_FILE);
+        await project.setSynopsis(change.target, change.id, change.synopsis);
+      }
+      return { id: change.id };
+    }
+    case 'structure': {
+      await project.reloadPath(PROJECT_FILE);
+      return { id: await createStructure(project, change.parent, change.items) };
+    }
+    case 'shots': {
+      await project.reloadPath(`scenes/${change.sceneId}.md`);
+      const added = await project.addShots(change.sceneId, change.shots);
+      return { id: added[0]?.id ?? change.sceneId };
     }
     case 'sceneMeta': {
       await project.reloadPath(`scenes/${change.sceneId}.md`);
@@ -740,4 +1026,51 @@ export async function applyAssistantChange(
       return { id: p.id };
     }
   }
+}
+
+/**
+ * Создаёт предложенные тома, главы и сцены (в конец родителя). Возвращает ID первого созданного
+ * элемента — к нему приложение переходит после «Применить».
+ */
+async function createStructure(
+  project: Project,
+  parent: StructureParent,
+  items: StructureItem[],
+): Promise<string> {
+  let first = '';
+  const scenes = async (chapterId: string, list: StructureItem[] = []) => {
+    for (const it of list) {
+      const s = await project.createScene(chapterId, {
+        title: it.title,
+        status: 'idea',
+        synopsis: it.synopsis,
+      });
+      first ||= s.id;
+    }
+  };
+  const chapters = async (volumeId: string, list: StructureItem[] = []) => {
+    for (const it of list) {
+      const c = await project.createChapter(volumeId, it.title);
+      first ||= c.id;
+      if (it.synopsis) await project.setSynopsis('chapter', c.id, it.synopsis);
+      await scenes(c.id, it.children);
+    }
+  };
+  if (parent.kind === 'chapter') {
+    if (!project.findChapter(parent.id)) throw new AssistantInputError(`Глава ${parent.id} не найдена`);
+    await scenes(parent.id, items);
+  } else if (parent.kind === 'volume') {
+    if (!project.meta.volumes.some((v) => v.id === parent.id)) {
+      throw new AssistantInputError(`Том ${parent.id} не найден`);
+    }
+    await chapters(parent.id, items);
+  } else {
+    for (const it of items) {
+      const v = await project.createVolume(it.title);
+      first ||= v.id;
+      if (it.synopsis) await project.setSynopsis('volume', v.id, it.synopsis);
+      await chapters(v.id, it.children);
+    }
+  }
+  return first;
 }

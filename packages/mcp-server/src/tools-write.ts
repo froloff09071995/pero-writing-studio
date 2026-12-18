@@ -349,6 +349,71 @@ export function registerWriteTools(server: McpServer, registry: ProjectRegistry,
   );
 
   tool(
+    'set_synopsis',
+    'Короткий пересказ тома или главы (у сцены — поле synopsis в update_scene_meta). null или пустая строка убирает его.',
+    {
+      kind: z.enum(['volume', 'chapter']),
+      id: z.string(),
+      synopsis: z.string().nullable(),
+    },
+    async (_h, p, a) => {
+      await p.reloadPath(PROJECT_FILE);
+      await p.setSynopsis(a.kind, a.id, a.synopsis);
+      return { id: a.id, synopsis: a.synopsis?.trim() || null };
+    },
+  );
+
+  tool(
+    'add_shots',
+    'Добавляет кадры в сцену (раскадровка — четвёртая ступень: том → глава → сцена → кадр). ' +
+      'Кадр — название и описание «что в кадре». По умолчанию в конец; position — индекс среди кадров, с 0.',
+    {
+      sceneId: z.string(),
+      shots: z
+        .array(z.object({ title: z.string().optional(), description: z.string().optional() }).strict())
+        .min(1)
+        .max(40),
+      position: z.number().int().min(0).optional(),
+    },
+    async (_h, p, a) => {
+      await p.reloadPath(scenePath(a.sceneId));
+      const added = await p.addShots(
+        a.sceneId,
+        a.shots.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v?.trim()))),
+        a.position,
+      );
+      return { sceneId: a.sceneId, added: added.map((s) => s.id) };
+    },
+  );
+
+  tool(
+    'update_shot',
+    'Меняет название или описание кадра сцены; null очищает поле.',
+    {
+      sceneId: z.string(),
+      shotId: z.string(),
+      title: z.string().nullable().optional(),
+      description: z.string().nullable().optional(),
+    },
+    async (_h, p, a) => {
+      await p.reloadPath(scenePath(a.sceneId));
+      await p.updateShot(a.sceneId, a.shotId, { title: a.title, description: a.description });
+      return { sceneId: a.sceneId, shotId: a.shotId };
+    },
+  );
+
+  tool(
+    'move_shot',
+    'Переставляет кадр внутри сцены на позицию position (индекс среди кадров, с 0).',
+    { sceneId: z.string(), shotId: z.string(), position: z.number().int().min(0) },
+    async (_h, p, a) => {
+      await p.reloadPath(scenePath(a.sceneId));
+      await p.moveShot(a.sceneId, a.shotId, a.position);
+      return { sceneId: a.sceneId, shots: p.getScene(a.sceneId)?.shots?.map((s) => s.id) };
+    },
+  );
+
+  tool(
     'move_scene',
     'Переносит сцену в главу chapterId на позицию position (индекс внутри главы, по умолчанию — в конец).',
     { sceneId: z.string(), chapterId: z.string(), position: z.number().int().min(0).optional() },

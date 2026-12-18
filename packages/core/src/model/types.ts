@@ -19,6 +19,8 @@ export type Extra = Record<string, unknown>;
 export interface ChapterNode {
   id: string;
   title: string;
+  /** Короткий пересказ главы. */
+  synopsis?: string;
   scenes: string[];
   [key: string]: unknown;
 }
@@ -26,6 +28,8 @@ export interface ChapterNode {
 export interface VolumeNode {
   id: string;
   title: string;
+  /** Короткий пересказ тома. */
+  synopsis?: string;
   chapters: ChapterNode[];
   [key: string]: unknown;
 }
@@ -77,8 +81,21 @@ export interface Scene {
   plannedWords?: number;
   /** Изображения сцены (обстановка, комнаты, предметы): пути внутри `assets/scenes/`. */
   images?: string[];
+  /** Кадры сцены (раскадровка): что в кадре и, по желанию, картинка. */
+  shots?: Shot[];
   extra: Extra;
   text: string;
+}
+
+/** Кадр сцены — четвёртая ступень структуры: том → глава → сцена → кадр. */
+export interface Shot {
+  id: string;
+  title?: string;
+  /** Что в кадре: место, действие, ракурс, свет. */
+  description?: string;
+  /** Картинка кадра: путь внутри `assets/shots/`. */
+  image?: string;
+  [key: string]: unknown;
 }
 
 export interface Relationship {

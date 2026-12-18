@@ -1,7 +1,7 @@
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 
 export type IdKind =
-  'scene' | 'character' | 'world' | 'note' | 'volume' | 'chapter' | 'arc' | 'proposal' | 'map';
+  'scene' | 'character' | 'world' | 'note' | 'volume' | 'chapter' | 'arc' | 'proposal' | 'map' | 'shot';
 
 const PREFIX: Record<IdKind, string> = {
   scene: 's',
@@ -13,6 +13,7 @@ const PREFIX: Record<IdKind, string> = {
   arc: 'a',
   proposal: 'p',
   map: 'm',
+  shot: 'sh',
 };
 
 /**

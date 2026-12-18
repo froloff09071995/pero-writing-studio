@@ -1,4 +1,4 @@
-import { type AssistantFocus, changeFields } from '@pero/core';
+import { type AssistantFocus, type Project, type StructureItem, changeFields } from '@pero/core';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { assistant } from '../assistant/instance';
@@ -29,16 +29,48 @@ function focusLabel(f: AssistantFocus): string {
       return t('assistant.focus.world', { name: p.world.get(f.id)?.name ?? f.id });
     case 'scene':
       return t('assistant.focus.scene', { name: p.getScene(f.id)?.title ?? f.id });
+    case 'volume':
+    case 'chapter':
+      return t(`assistant.focus.${f.kind}`, { name: nodeTitle(p, f.kind, f.id) });
     default:
       return t('assistant.focus.project');
   }
 }
 
+function nodeTitle(p: Project, kind: 'volume' | 'chapter' | 'scene', id: string): string {
+  if (kind === 'scene') return p.getScene(id)?.title || id;
+  if (kind === 'chapter') return p.findChapter(id)?.chapter.title || id;
+  return p.meta.volumes.find((v) => v.id === id)?.title || id;
+}
+
+/** Предложенные тома, главы и сцены — деревом, с пересказами. */
+function StructureTree({ items }: { items: StructureItem[] }) {
+  return (
+    <ul className={styles.tree}>
+      {items.map((it, i) => (
+        <li key={i}>
+          <strong>{it.title}</strong>
+          {it.synopsis && <span className={styles.muted}> — {it.synopsis}</span>}
+          {it.children && <StructureTree items={it.children} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const SUGGESTIONS: Record<AssistantFocus['kind'], MessageKey[]> = {
   character: ['assistant.ask.look', 'assistant.ask.portrait', 'assistant.ask.depth'],
   world: ['assistant.ask.place', 'assistant.ask.details'],
-  scene: ['assistant.ask.sceneMeta', 'assistant.ask.weak', 'assistant.ask.style', 'assistant.ask.sceneImage'],
-  project: ['assistant.ask.missing', 'assistant.ask.newCharacter'],
+  scene: [
+    'assistant.ask.sceneMeta',
+    'assistant.ask.shots',
+    'assistant.ask.weak',
+    'assistant.ask.style',
+    'assistant.ask.sceneImage',
+  ],
+  volume: ['assistant.ask.volumeSynopsis', 'assistant.ask.volumeChapters'],
+  chapter: ['assistant.ask.chapterSynopsis', 'assistant.ask.chapterScenes'],
+  project: ['assistant.ask.missing', 'assistant.ask.newCharacter', 'assistant.ask.volumes'],
 };
 
 /** Найден ли FreeVideo и запущен ли он (адрес и токен «Перо» берёт из его папки само). */
@@ -139,13 +171,55 @@ function ChangeCard({ card }: { card: Card }) {
         {fields.length === 0 && <p className={styles.muted}>{t('assistant.card.same')}</p>}
       </dl>
     );
+  } else if (change.kind === 'synopsis') {
+    title = t(`assistant.card.synopsis.${change.target}`, {
+      name: nodeTitle(project, change.target, change.id),
+    });
+    const before = done ? card.fields?.[0]?.before : changeFields(project, change)[0]?.before;
+    body = (
+      <dl className={styles.fields}>
+        <div>
+          <dt>{t('node.synopsis')}</dt>
+          {before && !done && <dd className={styles.before}>{before}</dd>}
+          <dd className={styles.after}>{change.synopsis}</dd>
+        </div>
+      </dl>
+    );
+  } else if (change.kind === 'structure') {
+    const { parent } = change;
+    title =
+      parent.kind === 'project'
+        ? t('assistant.card.structure.project')
+        : t(`assistant.card.structure.${parent.kind}`, { name: nodeTitle(project, parent.kind, parent.id) });
+    body = <StructureTree items={change.items} />;
+  } else if (change.kind === 'shots') {
+    title = t('assistant.card.shots', {
+      name: project.getScene(change.sceneId)?.title || change.sceneId,
+      n: change.shots.length,
+    });
+    body = (
+      <ol className={styles.tree}>
+        {change.shots.map((sh, i) => (
+          <li key={i}>
+            {sh.title && <strong>{sh.title}</strong>}
+            {sh.title && sh.description && ' — '}
+            {sh.description}
+          </li>
+        ))}
+      </ol>
+    );
   } else if (change.kind === 'image' || change.kind === 'sceneImage') {
     if (change.kind === 'image') {
       const name = project.characters.get(change.characterId)?.name ?? change.characterId;
       title = t('assistant.card.image', { kind: t(`character.${change.image}`), name });
     } else {
       const name = project.getScene(change.sceneId)?.title || change.sceneId;
-      title = t('assistant.card.sceneImage', { name });
+      const shot = change.shotId
+        ? project.getScene(change.sceneId)?.shots?.find((s) => s.id === change.shotId)
+        : undefined;
+      title = change.shotId
+        ? t('assistant.card.shotImage', { name, shot: shot?.title || shot?.description || change.shotId })
+        : t('assistant.card.sceneImage', { name });
     }
     const settings = loadSettings();
     body = (

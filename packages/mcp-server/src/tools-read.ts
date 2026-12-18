@@ -98,7 +98,8 @@ export function registerReadTools(server: McpServer, registry: ProjectRegistry):
 
   tool(
     'get_structure',
-    'Дерево томов, глав и сцен в порядке повествования: id, название, статус, слова, POV, синопсис. ' +
+    'Дерево томов, глав и сцен в порядке повествования: id, название, статус, слова, POV, синопсис (у томов и глав — пересказ), ' +
+      'shots — число кадров сцены (сами кадры — в read_scene). ' +
       'unplaced — сцены вне структуры.',
     { synopsis: z.boolean().optional().describe('Включать синопсисы (по умолчанию да)') },
     async (h, a) => json(structureOf(await h.get(), a.synopsis ?? true)),

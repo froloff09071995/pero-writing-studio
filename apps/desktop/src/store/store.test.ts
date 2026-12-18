@@ -483,3 +483,35 @@ describe('синхронизация', () => {
     expect(s().syncConflicts).toEqual([]);
   });
 });
+
+describe('том, глава и кадры', () => {
+  it('карточка тома: пересказ сохраняется; кадры — добавить, переставить, картинка, удалить', async () => {
+    const { dir, s } = await setup();
+    await s().openProject(dir);
+    const vol = s().project!.meta.volumes[0]!.id;
+    await s().openNode('volume', vol);
+    expect(s().ui).toMatchObject({ view: 'manuscript', node: { kind: 'volume', id: vol } });
+    expect(s().sceneId).toBeUndefined();
+    await s().setSynopsis('volume', vol, 'О поисках брата');
+    expect(JSON.parse(await read(dir, 'project.json')).volumes[0].synopsis).toBe('О поисках брата');
+
+    await s().selectScene('s2');
+    expect(s().ui.node).toBeUndefined();
+    s().editText('Свежий текст.');
+    const a = await s().addShot('s2');
+    const b = await s().addShot('s2');
+    expect(s().draft!.shots!.map((x) => x.id)).toEqual([a, b]);
+    expect(s().draft!.text).toBe('Свежий текст.');
+    await s().moveShot('s2', b!, 0);
+    expect(s().draft!.shots!.map((x) => x.id)).toEqual([b, a]);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    await s().setShotImage('s2', a!, png);
+    const image = s().draft!.shots![1]!.image!;
+    expect(image).toMatch(/^assets\/shots\//);
+    await s().removeShot('s2', a!);
+    await expect(fsp.stat(path.join(dir, image))).rejects.toThrow();
+    await s().removeShot('s2', b!);
+    expect(s().draft!.shots).toBeUndefined();
+    expect(await read(dir, 'scenes/s2.md')).toContain('Свежий текст.');
+  });
+});

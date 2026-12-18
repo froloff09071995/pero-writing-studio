@@ -53,13 +53,17 @@ function visibleKeys(p: Project, collapsed: Set<string>): Set<string> {
   return out;
 }
 
-/** Дерево рукописи: тома → главы → сцены. */
+/** Дерево рукописи: тома → главы → сцены → кадры. */
 export function Binder() {
   const project = useApp((s) => s.project)!;
   useApp((s) => s.rev);
   const sceneId = useApp((s) => s.sceneId);
   const draftTitle = useApp((s) => s.draft?.title);
   const draftStatus = useApp((s) => s.draft?.status);
+  const draftShots = useApp((s) => s.draft?.shots);
+  const openNode = useApp((s) => (s.ui.view === 'manuscript' && !s.sceneId ? s.ui.node : undefined));
+  // Кадры сцен по умолчанию свёрнуты (в отличие от томов и глав).
+  const [shotsOpen, setShotsOpen] = useState<Set<string>>(new Set());
   const proposals = useApp((s) => s.proposals);
   const pending = useMemo(() => pendingCounts(proposals), [proposals]);
 
@@ -81,6 +85,20 @@ export function Binder() {
   });
 
   const app = appStore.getState;
+  const toggleShots = (id: string) =>
+    setShotsOpen((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const shotsOf = (id: string) => (id === sceneId ? draftShots : project.getScene(id)?.shots) ?? [];
+  /** Открыть том или главу: карточка в центре; свёрнутый узел заодно разворачивается. */
+  const show = (r: Ref) => {
+    if (r.kind === 'scene') return;
+    setCollapsed((s) => new Set([...s].filter((x) => x !== r.id)));
+    void app().openNode(r.kind, r.id);
+  };
   const toggle = (id: string) =>
     setCollapsed((s) => {
       const n = new Set(s);
@@ -172,9 +190,11 @@ export function Binder() {
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       // Как в дереве файлов: ← сворачивает или переходит к родителю, → разворачивает.
       e.preventDefault();
-      const open = r.kind !== 'scene' && !collapsed.has(r.id);
-      if (e.key === 'ArrowRight' && r.kind !== 'scene' && !open) toggle(r.id);
-      else if (e.key === 'ArrowLeft' && open) toggle(r.id);
+      const hasShots = r.kind === 'scene' && shotsOf(r.id).length > 0;
+      const open = r.kind === 'scene' ? hasShots && shotsOpen.has(r.id) : !collapsed.has(r.id);
+      const flip = () => (r.kind === 'scene' ? toggleShots(r.id) : toggle(r.id));
+      if (e.key === 'ArrowRight' && (r.kind !== 'scene' || hasShots) && !open) flip();
+      else if (e.key === 'ArrowLeft' && open) flip();
       else if (e.key === 'ArrowLeft') {
         const parent =
           r.kind === 'scene'
@@ -326,15 +346,31 @@ export function Binder() {
     const current = id === sceneId;
     const title = current && draftTitle !== undefined ? draftTitle : s.title;
     const status: SceneStatus = current && draftStatus ? draftStatus : s.status;
+    const shots = shotsOf(id);
+    const sopen = shots.length > 0 && shotsOpen.has(id);
     return (
       <li key={id} role="none">
         <div
-          className={`${styles.row} ${styles.scene} ${current ? styles.current : ''} ${
+          className={`${styles.row} ${styles.scene} ${shots.length ? styles.sceneTwisty : ''} ${
+            current ? styles.current : ''
+          } ${
             dropKey === keyOf(r) ? styles.dropBefore : ''
           } ${drag && keyOf(drag) === keyOf(r) ? styles.dragging : ''}`}
           {...dragProps(r)}
           {...dropProps(r, chapterId)}
         >
+          {shots.length > 0 && (
+            <button
+              className={styles.twisty}
+              tabIndex={-1}
+              onClick={() => toggleShots(id)}
+              aria-expanded={sopen}
+              aria-label={sopen ? t('binder.shotsCollapse') : t('binder.shotsExpand', { n: shots.length })}
+              title={sopen ? t('binder.shotsCollapse') : t('binder.shotsExpand', { n: shots.length })}
+            >
+              {sopen ? '▾' : '▸'}
+            </button>
+          )}
           {isEditing(r) ? (
             nameField(r, title)
           ) : (
@@ -363,8 +399,48 @@ export function Binder() {
           )}
           {!isEditing(r) && actions(r)}
         </div>
+        {sopen && (
+          <ul className={styles.group}>
+            {shots.map((sh, i) => (
+              <li key={sh.id} role="none">
+                <div className={`${styles.row} ${styles.shot}`}>
+                  <button
+                    className={styles.label}
+                    data-node={`shot:${id}/${sh.id}`}
+                    tabIndex={-1}
+                    onClick={() => void openShot(id, sh.id)}
+                    onKeyDown={(e) => onShotKey(e, id, sh.id)}
+                  >
+                    <span className={styles.shotNo}>{i + 1}</span>
+                    <span className={styles.name}>{sh.title || sh.description || t('shots.untitled')}</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </li>
     );
+  };
+
+  const openShot = async (id: string, shotId: string) => {
+    await app().openScene(id);
+    app().setUi({ shotId, shotsClosed: false });
+  };
+
+  const onShotKey = (e: KeyboardEvent, id: string, shotId: string) => {
+    const list = [...(nav.current?.querySelectorAll<HTMLElement>('[data-node]') ?? [])];
+    const i = list.indexOf(e.currentTarget as HTMLElement);
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      list[i + (e.key === 'ArrowUp' ? -1 : 1)]?.focus();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      nav.current?.querySelector<HTMLElement>(`[data-node="${keyOf({ kind: 'scene', id })}"]`)?.focus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      void openShot(id, shotId);
+    }
   };
 
   const chapterWords = (c: ChapterNode) => c.scenes.reduce((sum, id) => sum + project.wordCount(id), 0);
@@ -407,7 +483,9 @@ export function Binder() {
           return (
             <li key={v.id} role="none">
               <div
-                className={`${styles.row} ${styles.volume} ${dropKey === keyOf(r) ? styles.dropInto : ''}`}
+                className={`${styles.row} ${styles.volume} ${dropKey === keyOf(r) ? styles.dropInto : ''} ${
+                  openNode?.kind === 'volume' && openNode.id === v.id ? styles.current : ''
+                }`}
                 {...dropProps(r)}
               >
                 <button
@@ -425,8 +503,9 @@ export function Binder() {
                   <button
                     className={styles.label}
                     {...rowFocus(r)}
+                    aria-current={openNode?.kind === 'volume' && openNode.id === v.id ? 'true' : undefined}
                     onDoubleClick={() => setEditing(r)}
-                    onClick={() => toggle(v.id)}
+                    onClick={() => show(r)}
                     onKeyDown={(e) => onRowKey(e, r)}
                   >
                     <span className={styles.name}>{v.title}</span>
@@ -448,7 +527,9 @@ export function Binder() {
                                 ? styles.dropInto
                                 : styles.dropBefore
                               : ''
-                          } ${drag && keyOf(drag) === keyOf(cr) ? styles.dragging : ''}`}
+                          } ${drag && keyOf(drag) === keyOf(cr) ? styles.dragging : ''} ${
+                            openNode?.kind === 'chapter' && openNode.id === c.id ? styles.current : ''
+                          }`}
                           {...dragProps(cr)}
                           {...dropProps(cr)}
                         >
@@ -467,8 +548,11 @@ export function Binder() {
                             <button
                               className={styles.label}
                               {...rowFocus(cr)}
+                              aria-current={
+                                openNode?.kind === 'chapter' && openNode.id === c.id ? 'true' : undefined
+                              }
                               onDoubleClick={() => setEditing(cr)}
-                              onClick={() => toggle(c.id)}
+                              onClick={() => show(cr)}
                               onKeyDown={(e) => onRowKey(e, cr)}
                               title={t('binder.moveHint')}
                             >

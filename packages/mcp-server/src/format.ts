@@ -66,6 +66,7 @@ export function structureOf(p: Project, withSynopsis = true): unknown {
       words: p.wordCount(id),
       pov: s.pov,
       synopsis: withSynopsis ? s.synopsis : undefined,
+      shots: s.shots?.length || undefined,
     };
   };
   return {
@@ -73,7 +74,13 @@ export function structureOf(p: Project, withSynopsis = true): unknown {
     volumes: p.meta.volumes.map((v) => ({
       id: v.id,
       title: v.title,
-      chapters: v.chapters.map((c) => ({ id: c.id, title: c.title, scenes: c.scenes.map(scene) })),
+      synopsis: withSynopsis ? v.synopsis : undefined,
+      chapters: v.chapters.map((c) => ({
+        id: c.id,
+        title: c.title,
+        synopsis: withSynopsis ? c.synopsis : undefined,
+        scenes: c.scenes.map(scene),
+      })),
     })),
     unplaced: p.unplacedScenes().map(scene),
   };

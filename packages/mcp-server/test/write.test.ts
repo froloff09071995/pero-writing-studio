@@ -51,13 +51,17 @@ async function setup(opts: Partial<ServerOptions> = {}) {
 
 const WRITE_TOOLS = [
   'add_comment',
+  'add_shots',
   'create_chapter',
   'create_scene',
   'create_volume',
   'move_scene',
+  'move_shot',
   'propose_edit',
+  'set_synopsis',
   'set_translation',
   'update_scene_meta',
+  'update_shot',
   'upsert_character',
   'upsert_world_entry',
 ];
@@ -147,6 +151,32 @@ describe('MCP: запись', () => {
     await expect(call('update_scene_meta', { id: 's6', patch: { outcomeType: 'maybe' } })).rejects.toThrow();
     await call('update_scene_meta', { id: 's6', patch: { outcomeType: null } });
     expect((await Project.open(fs)).getScene('s6')!.outcomeType).toBeUndefined();
+  });
+
+  it('пересказ тома и главы, кадры сцены: добавить, изменить, переставить; удаления нет', async () => {
+    const { fs, call } = await setup();
+    const p0 = await Project.open(fs);
+    const vol = p0.meta.volumes[0]!;
+    const ch = vol.chapters[0]!;
+    await call('set_synopsis', { kind: 'volume', id: vol.id, synopsis: 'Поиски брата' });
+    await call('set_synopsis', { kind: 'chapter', id: ch.id, synopsis: 'Маяк гаснет' });
+    const tree = await call('get_structure');
+    expect(tree.volumes[0]).toMatchObject({ synopsis: 'Поиски брата' });
+    expect(tree.volumes[0].chapters[0]).toMatchObject({ synopsis: 'Маяк гаснет' });
+    await expect(call('set_synopsis', { kind: 'chapter', id: 'нет', synopsis: 'x' })).rejects.toThrow();
+
+    const r = await call('add_shots', {
+      sceneId: 's1',
+      shots: [{ title: 'Потолок', description: 'Вспышки' }, { title: 'Дорога' }],
+    });
+    expect(r.added).toHaveLength(2);
+    await call('update_shot', { sceneId: 's1', shotId: r.added[1], description: 'Вера идёт к мысу' });
+    const moved = await call('move_shot', { sceneId: 's1', shotId: r.added[1], position: 0 });
+    expect(moved.shots).toEqual([r.added[1], r.added[0]]);
+    const scene = await call('read_scene', { id: 's1' });
+    expect(scene.shots[0]).toEqual({ id: r.added[1], title: 'Дорога', description: 'Вера идёт к мысу' });
+    expect((await call('get_structure')).volumes[0].chapters[0].scenes[0].shots).toBe(2);
+    await expect(call('add_shots', { sceneId: 's1', shots: [{ image: 'x.png' }] })).rejects.toThrow();
   });
 
   it('структура: том, глава, сцена, перенос', async () => {

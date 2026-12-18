@@ -31,6 +31,8 @@ import { OverviewView } from './views/OverviewView';
 import { SearchView } from './views/SearchView';
 import { TimelineView } from './views/TimelineView';
 import { WorldView } from './views/WorldView';
+import { SceneShots } from './components/SceneShots';
+import { NodeView } from './views/NodeView';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -172,13 +174,20 @@ export function App() {
         <main className={styles.center}>
           {!manuscript ? (
             <CurrentView view={ui.view} />
-          ) : hasScene && ui.translation && !ui.focus ? (
-            <div className={editorStyles.split}>
-              <Editor />
-              <TranslationPane lang={ui.translation} />
-            </div>
           ) : hasScene ? (
-            <Editor />
+            <div className={editorStyles.stack}>
+              {ui.translation && !ui.focus ? (
+                <div className={editorStyles.split}>
+                  <Editor />
+                  <TranslationPane lang={ui.translation} />
+                </div>
+              ) : (
+                <Editor />
+              )}
+              {!ui.focus && <SceneShots />}
+            </div>
+          ) : ui.node ? (
+            <NodeView key={`${ui.node.kind}:${ui.node.id}`} kind={ui.node.kind} id={ui.node.id} />
           ) : (
             <div className={styles.empty}>
               <p>{t('editor.empty')}</p>

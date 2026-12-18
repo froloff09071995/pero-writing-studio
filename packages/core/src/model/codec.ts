@@ -1,10 +1,12 @@
 import { deepEqual } from '../util/equal.js';
+import { isValidId } from './ids.js';
 import {
   CHARACTER_ROLES,
   type Character,
   type Extra,
   type Note,
   type Relationship,
+  type Shot,
   SCENE_OUTCOMES,
   SCENE_STATUSES,
   type Scene,
@@ -25,7 +27,8 @@ type FieldSpec =
   | { kind: 'number' }
   | { kind: 'list' }
   | { kind: 'enum'; values: readonly string[] }
-  | { kind: 'relationships' };
+  | { kind: 'relationships' }
+  | { kind: 'shots' };
 
 type Spec = Record<string, FieldSpec>;
 
@@ -49,6 +52,7 @@ const SCENE_SPEC: Spec = {
   synopsis: text,
   plannedWords: { kind: 'number' },
   images: list,
+  shots: { kind: 'shots' },
 };
 
 const CHARACTER_SPEC: Spec = {
@@ -104,7 +108,18 @@ function decodeField(spec: FieldSpec, v: unknown): { ok: true; value: unknown } 
         return { ok: true, value: v.map((r) => ({ ...r })) };
       }
       return { ok: false };
+    case 'shots':
+      if (Array.isArray(v) && v.every(isShot)) return { ok: true, value: v.map((s) => ({ ...s })) };
+      return { ok: false };
   }
+}
+
+/** Кадр: объект с ID; название, описание и картинка — строки (прочие поля кадра сохраняются как есть). */
+function isShot(v: unknown): v is Shot {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const s = v as Record<string, unknown>;
+  const optStr = (x: unknown) => x === undefined || typeof x === 'string';
+  return isValidId(s.id) && optStr(s.title) && optStr(s.description) && optStr(s.image);
 }
 
 function isRelationship(v: unknown): v is Relationship {
@@ -184,6 +199,7 @@ export function sceneFromMd(meta: Record<string, unknown>, body: string, fallbac
     synopsis: s(k.synopsis),
     plannedWords: n(k.plannedWords),
     images: Array.isArray(k.images) ? l(k.images) : undefined,
+    shots: Array.isArray(k.shots) ? (k.shots as Shot[]) : undefined,
     extra,
     text: body,
   };

@@ -259,4 +259,77 @@ describe('помощник в приложении', () => {
     expect(isLocalUrl('https://localhost:1234')).toBe(false);
     expect(isLocalUrl('мусор')).toBe(false);
   });
+
+  it('том и глава: фокус, пересказ и новые сцены; кадры сцены с картинкой, правки текста не теряются', async () => {
+    let step = 0;
+    const { dir, app, a, items } = await setup((h) => {
+      step++;
+      if (step === 1) {
+        h.onChange(
+          h.runTool('propose_synopsis', { kind: 'chapter', id: 'c1', synopsis: 'Маяк гаснет.' }).change!,
+        );
+        h.onChange(
+          h.runTool('propose_structure', {
+            parentKind: 'chapter',
+            parentId: 'c1',
+            items: [{ title: 'Утро после', synopsis: 'Вера идёт к мысу.' }],
+          }).change!,
+        );
+      } else if (step === 2) {
+        h.onChange(
+          h.runTool('propose_shots', {
+            sceneId: 's1',
+            shots: [{ title: 'Потолок', description: 'Вспышки' }, { title: 'Лестница' }],
+          }).change!,
+        );
+      } else {
+        const shot = app.getState().draft!.shots![1]!;
+        h.onChange(
+          h.runTool('propose_scene_image', { sceneId: 's1', shotId: shot.id, prompt: 'stairs' }).change!,
+        );
+      }
+    });
+    const chapter = app.getState().project!.meta.volumes[0]!.chapters[0]!.id;
+    expect(chapter).toBe('c1');
+    await app.getState().openNode('chapter', 'c1');
+    expect(app.getState().sceneId).toBeUndefined();
+    expect(currentFocus(app.getState())).toEqual({ kind: 'chapter', id: 'c1' });
+    await a.send('перескажи и предложи сцены');
+    const cards = items()[1]!.cards;
+    expect(cards.map((c) => c.change.kind)).toEqual(['synopsis', 'structure']);
+    const before = app.getState().project!.findChapter('c1')!.chapter.scenes.length;
+    await a.apply(cards[0]!.id);
+    await a.apply(cards[1]!.id);
+    const ch = app.getState().project!.findChapter('c1')!.chapter;
+    expect(ch.synopsis).toBe('Маяк гаснет.');
+    expect(ch.scenes).toHaveLength(before + 1);
+    expect(app.getState().project!.getScene(ch.scenes.at(-1)!)!.title).toBe('Утро после');
+
+    // Сцена: выбор сцены закрывает карточку главы.
+    await app.getState().openScene('s1');
+    expect(app.getState().ui.node).toBeUndefined();
+    app.getState().editText(`${app.getState().draft!.text}\nНовая строка.`);
+    await a.send('разбей на кадры');
+    await a.apply(items()[3]!.cards[0]!.id);
+    expect(app.getState().draft!.shots!.map((s) => s.title)).toEqual(['Потолок', 'Лестница']);
+    expect(app.getState().draft!.text).toContain('Новая строка.');
+
+    await a.send('картинку ко второму кадру');
+    const img = items()[5]!.cards[0]!;
+    expect(img.change).toMatchObject({ kind: 'sceneImage', shotId: app.getState().draft!.shots![1]!.id });
+    await a.generate(img.id);
+    await a.apply(img.id);
+    expect(app.getState().draft!.shots![1]!.image).toMatch(/^assets\/shots\/s1-/);
+    expect(app.getState().draft!.images).toBeUndefined();
+
+    // Правка кадра в черновике — автосохранение.
+    const first = app.getState().draft!.shots![0]!.id;
+    app.getState().editShot(first, { description: '', title: 'Свет' });
+    await app.getState().flush();
+    const disk = await fsp.readFile(path.join(dir, 'scenes/s1.md'), 'utf8');
+    expect(disk).toContain('title: Свет');
+    expect(disk).not.toContain('Вспышки');
+    expect(disk).toContain('Новая строка.');
+    expect(disk).toContain('assets/shots/s1-');
+  });
 });

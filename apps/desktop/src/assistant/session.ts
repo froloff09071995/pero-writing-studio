@@ -92,6 +92,12 @@ export function currentFocus(app: App, selection = ''): AssistantFocus {
   ) {
     return { kind: 'world', id: ui.worldId };
   }
+  if (ui.view === 'manuscript' && ui.node && !sceneId) {
+    const { kind, id } = ui.node;
+    const exists =
+      kind === 'volume' ? project?.meta.volumes.some((v) => v.id === id) : !!project?.findChapter(id);
+    if (exists) return { kind, id };
+  }
   if (ui.view === 'manuscript' && sceneId && project?.getScene(sceneId)) {
     return selection ? { kind: 'scene', id: sceneId, selection } : { kind: 'scene', id: sceneId };
   }

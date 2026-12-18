@@ -74,6 +74,12 @@ export interface UiState {
   translation?: string;
   /** Открыта панель помощника. */
   assistant?: boolean;
+  /** Открытый в рукописи том или глава (карточка с пересказом); при выборе сцены сбрасывается. */
+  node?: { kind: 'volume' | 'chapter'; id: string };
+  /** Панель кадров под текстом сцены свёрнута. */
+  shotsClosed?: boolean;
+  /** Кадр, к которому нужно прокрутить панель кадров (выбран в дереве). */
+  shotId?: string;
 }
 
 export interface AppState {
@@ -126,6 +132,16 @@ export interface AppActions {
   createChapter(volumeId: string): Promise<string>;
   createScene(chapterId: string): Promise<string>;
   rename(kind: NodeKind, id: string, title: string): Promise<void>;
+  /** Открыть том или главу в рукописи (карточка с пересказом и составом). */
+  openNode(kind: 'volume' | 'chapter', id: string): Promise<void>;
+  setSynopsis(kind: 'volume' | 'chapter', id: string, synopsis: string): Promise<void>;
+  /** Кадры сцены. Текст кадра правится через `editShot` (автосохранение черновика), остальное — сразу. */
+  addShot(sceneId: string, position?: number): Promise<string | undefined>;
+  editShot(shotId: string, patch: { title?: string; description?: string }): void;
+  moveShot(sceneId: string, shotId: string, position: number): Promise<void>;
+  removeShot(sceneId: string, shotId: string): Promise<void>;
+  setShotImage(sceneId: string, shotId: string, bytes: Uint8Array): Promise<void>;
+  clearShotImage(sceneId: string, shotId: string): Promise<void>;
   remove(kind: NodeKind, id: string): Promise<void>;
   moveScene(sceneId: string, chapterId: string, position?: number): Promise<void>;
   moveChapter(chapterId: string, volumeId: string, position?: number): Promise<void>;
@@ -276,6 +292,13 @@ export function createAppStore(deps: StoreDeps) {
       if (d && s && d.id === sceneId) set({ draft: { ...d, images: s.images } });
     };
 
+    /** Кадры или синопсис открытой сцены изменились в файле — переносим в черновик. */
+    const syncDraftShots = (sceneId: string): void => {
+      const d = get().draft;
+      const s = get().project?.getScene(sceneId);
+      if (d && s && d.id === sceneId) set({ draft: { ...d, shots: s.shots, synopsis: s.synopsis } });
+    };
+
     /** Цель, конфликт и исход открытой сцены изменил помощник — переносим их в черновик. */
     const syncDraftMeta = (sceneId: string): void => {
       const d = get().draft;
@@ -403,6 +426,7 @@ export function createAppStore(deps: StoreDeps) {
         const p = get().project;
         const scene = id ? p?.getScene(id) : undefined;
         set((s) => ({
+          ui: scene ? { ...s.ui, node: undefined } : s.ui,
           sceneId: scene ? id : undefined,
           draft: scene ? clone(scene) : undefined,
           save: 'saved',
@@ -693,7 +717,7 @@ export function createAppStore(deps: StoreDeps) {
 
       async openScene(id) {
         if (get().sceneId !== id) await get().selectScene(id);
-        set((s) => ({ ui: { ...s.ui, view: 'manuscript' } }));
+        set((s) => ({ ui: { ...s.ui, view: 'manuscript', node: undefined } }));
       },
 
       async patchScene(sceneId, patch) {
@@ -784,6 +808,10 @@ export function createAppStore(deps: StoreDeps) {
         if (change.kind === 'scene') await get().loadProposals();
         if (change.kind === 'sceneImage') syncDraftImages(change.sceneId);
         if (change.kind === 'sceneMeta') syncDraftMeta(change.sceneId);
+        if (change.kind === 'shots' || (change.kind === 'sceneImage' && change.shotId)) {
+          syncDraftShots(change.sceneId);
+        }
+        if (change.kind === 'synopsis' && change.target === 'scene') syncDraftShots(change.id);
         return id;
       },
 
@@ -840,6 +868,61 @@ export function createAppStore(deps: StoreDeps) {
       setIssues(text, issues, metrics) {
         if (get().draft?.text !== text) return;
         set({ issues, metrics, issuesText: text });
+      },
+
+      async openNode(kind, id) {
+        await get().selectScene(undefined);
+        get().setUi({ view: 'manuscript', node: { kind, id } });
+      },
+
+      async setSynopsis(kind, id, synopsis) {
+        await structural((p) => p.setSynopsis(kind, id, synopsis));
+      },
+
+      async addShot(sceneId, position) {
+        await get().flush();
+        let id: string | undefined;
+        await structural(async (p) => {
+          id = (await p.addShots(sceneId, [{}], position))[0]?.id;
+        });
+        syncDraftShots(sceneId);
+        return id;
+      },
+
+      editShot(shotId, patch) {
+        const d = get().draft;
+        if (!d?.shots) return;
+        const shots = d.shots.map((s) => {
+          if (s.id !== shotId) return s;
+          const next = { ...s, ...patch };
+          for (const k of ['title', 'description'] as const) if (next[k] === '') delete next[k];
+          return next;
+        });
+        get().editMeta({ shots });
+      },
+
+      async moveShot(sceneId, shotId, position) {
+        await get().flush();
+        await structural((p) => p.moveShot(sceneId, shotId, position));
+        syncDraftShots(sceneId);
+      },
+
+      async removeShot(sceneId, shotId) {
+        await get().flush();
+        await structural((p) => p.removeShot(sceneId, shotId));
+        syncDraftShots(sceneId);
+      },
+
+      async setShotImage(sceneId, shotId, bytes) {
+        await get().flush();
+        await structural((p) => p.setShotImage(sceneId, shotId, bytes));
+        syncDraftShots(sceneId);
+      },
+
+      async clearShotImage(sceneId, shotId) {
+        await get().flush();
+        await structural((p) => p.clearShotImage(sceneId, shotId));
+        syncDraftShots(sceneId);
       },
 
       setUi(patch) {

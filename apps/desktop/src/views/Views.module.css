@@ -520,6 +520,19 @@ button.cellOn:hover {
   margin-top: 24px;
 }
 
+.nodeChildren {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 14px;
+  padding-left: 22px;
+}
+
+.nodeChildren p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
 /* ----- Персонажи и мир ----- */
 
 .split {

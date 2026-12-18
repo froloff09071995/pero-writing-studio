@@ -33,6 +33,13 @@
   border-bottom: 2px dotted var(--marker-strong);
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
